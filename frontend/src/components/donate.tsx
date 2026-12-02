@@ -1,8 +1,10 @@
 import {tr} from '../i18n';
-import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Check,ChevronDown,Copy,Sparkles,X} from 'lucide-react';
+import React,{useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {ArrowLeft,Check,Copy,Sparkles,Star} from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import {Button} from './ui/button';
+import {CloseButton} from './ui/close-button';
+import {TELEGRAM_STARS_URL} from '../donation-links';
 
 // The author's wallets. QR codes are generated from these addresses on this computer — nothing is loaded from the internet.
 // Checksums of all addresses verified (bech32 / EIP-55 / base58check / 32-byte ed25519) on 21.11.2026.
@@ -58,17 +60,17 @@ function useModal(onClose:()=>void){
  return {ref,onCancel:(e:React.SyntheticEvent)=>{e.preventDefault();e.stopPropagation();onClose()},onClick:(e:React.MouseEvent)=>{e.stopPropagation();if(e.target===ref.current)onClose()}};
 }
 
-function CoinDialog({coin,onClose}:{coin:Coin;onClose:()=>void}){
- const modal=useModal(onClose);
+function CoinView({coin,onBack,onClose}:{coin:Coin;onBack:()=>void;onClose:()=>void}){
  const [index,setIndex]=useState(0);
  const [copied,setCopied]=useState(false);
  const network=coin.networks[index];
  const copy=async()=>{try{await navigator.clipboard.writeText(network.address);setCopied(true);setTimeout(()=>setCopied(false),1800)}catch{}};
- return <dialog {...modal} className="coin-dialog">
+ return <div className="donate-view coin-view">
   <div className="coin-head">
-   <CoinMark ticker={coin.ticker} size={44}/>
+   <Button size="icon" className="coin-back" aria-label={tr("Назад")} title={tr("Назад")} onClick={onBack}><ArrowLeft size={17}/></Button>
+   <CoinMark ticker={coin.ticker} size={40}/>
    <div><h2>{tr("Отправить")} {coin.ticker}</h2><span>{coin.name}</span></div>
-   <Button size="icon" variant="ghost" aria-label={tr("Закрыть")} onClick={onClose}><X size={20}/></Button>
+   <CloseButton onClick={onClose}/>
   </div>
   {coin.networks.length>1&&<div className="segmented coin-networks" role="tablist" aria-label={tr("Сеть")}>
    {coin.networks.map((n,i)=><button key={n.label} role="tab" aria-selected={i===index} className={i===index?'chosen':''} onClick={()=>{setIndex(i);setCopied(false)}}>{n.label}</button>)}
@@ -80,37 +82,39 @@ function CoinDialog({coin,onClose}:{coin:Coin;onClose:()=>void}){
   </div>
   <Button variant="default" className={'coin-copy'+(copied?' done':'')} onClick={copy}>{copied?<Check size={16}/>:<Copy size={16}/>}{copied?tr("Адрес скопирован"):tr("Скопировать адрес")}</Button>
   <p className="coin-warning">{tr("Отправляйте")} {coin.ticker} {tr("только через сеть")} <b>{network.label}</b> {tr("— перевод через другую сеть может потеряться.")}</p>
- </dialog>;
+ </div>;
 }
 
 export function DonateButton({onClick}:{onClick:()=>void}){
- return <button className="donate-button" onClick={onClick} title={tr("Поддержать проект донатом")}><Sparkles size={17} className="karma-spark"/><span>{tr("Карма +1")}</span></button>;
+ return <button type="button" className="donate-button" onClick={onClick} aria-label={tr("Карма +1")} title={tr("Поддержать проект донатом")}><Sparkles size={17} aria-hidden="true"/><span>{tr("Карма +1")}</span></button>;
 }
 
 export function DonateDialog({onClose}:{onClose:()=>void}){
- const modal=useModal(onClose);
- const [open,setOpen]=useState(false);
- const [coin,setCoin]=useState<Coin|null>(null);
- return <dialog {...modal} className="donate-dialog">
-  <div className="modal-title"><h2><Sparkles size={20} className="donate-heart"/>{tr("Удача любит круговорот")}</h2><Button size="icon" variant="ghost" aria-label={tr("Закрыть")} onClick={onClose}><X size={20}/></Button></div>
-  <div className="modal-body">
-   <div className="donate-message">
-    <p>{tr("Ваш ролик набрал миллион? Передайте немного удачи дальше — тем, кто свой ещё ждёт.")}</p>
-    <p>{tr("Говорят, удача возвращается к тем, кто делится ею первым.")}</p>
-    <p>{tr("Программа бесплатная. Каждый донат — это новые функции для всех, кто ею пользуется.")}</p>
+ const [coin,setCoin]=useState<Coin|null>(null),[pressed,setPressed]=useState('');
+ // Esc steps back from a wallet to the list first, then closes.
+ const back=()=>{setCoin(null);setPressed('')};
+ const modal=useModal(()=>coin?back():onClose());
+ const choose=(c:Coin)=>{setPressed(c.ticker);setTimeout(()=>setCoin(c),200)};
+ return <dialog {...modal} className="donate-dialog" aria-label={tr("Удача возвращается к тем, кто с ней делится")}>
+  {coin?<CoinView coin={coin} onBack={back} onClose={onClose}/>:<div className="donate-view">
+   <div className="donate-head">
+    <span className="donate-mark"><Sparkles size={19}/></span>
+    <div><h2>{tr("Удача возвращается к тем, кто с ней делится")}</h2><p>{tr("VDS Shorts Factory — это бесплатная программа с открытым исходным кодом. Добровольная поддержка помогает добавлять новые функции, исправлять ошибки и развивать проект.")}</p></div>
+    <CloseButton onClick={onClose}/>
    </div>
-   <button className={'donate-toggle'+(open?' open':'')} aria-expanded={open} onClick={()=>setOpen(!open)}>
-    <Sparkles size={17}/><span>{tr("Поддержать проект")}</span><ChevronDown size={18} className="donate-chevron"/>
-   </button>
-   <div className={'coin-drawer'+(open?' open':'')} aria-hidden={!open}>
-    <div className="coin-grid">
-     {COINS.map((c,i)=><button key={c.ticker} className="coin-tile" style={{'--i':i} as React.CSSProperties} tabIndex={open?0:-1} onClick={()=>setCoin(c)}>
-      <CoinMark ticker={c.ticker}/><span><b>{c.ticker}</b><small>{c.name}</small></span>
-     </button>)}
-    </div>
+   <div className="donate-label">{tr("Поддержать проект")}</div>
+   <div className="coin-grid">
+    {COINS.map((c,i)=><button key={c.ticker} type="button" className="coin-tile" style={{'--i':i} as React.CSSProperties} aria-pressed={pressed===c.ticker} onClick={()=>choose(c)}>
+     <CoinMark ticker={c.ticker}/><span><b>{c.ticker}</b><small>{c.name}</small></span>{pressed===c.ticker&&<i className="coin-tick"><Check size={11} strokeWidth={3.5}/></i>}
+    </button>)}
+    {TELEGRAM_STARS_URL
+     ?<a className="coin-tile stars-tile" style={{'--i':COINS.length} as React.CSSProperties} href={TELEGRAM_STARS_URL} target="_blank" rel="noopener noreferrer"><Star className="stars-mark" size={28} fill="currentColor"/><span><b>Telegram</b><small>Stars</small></span></a>
+     :<button className="coin-tile stars-tile pending-tile" style={{'--i':COINS.length} as React.CSSProperties} disabled title={tr("Приём Telegram Stars пока не настроен")}><Star className="stars-mark" size={28} fill="currentColor"/><span><b>Telegram</b><small>Stars</small></span><em className="payment-soon" lang="en">Soon</em></button>}
+    <button className="coin-tile revolut-tile pending-tile" style={{'--i':COINS.length+1} as React.CSSProperties} disabled title="Revolut — Soon">
+     <img className="coin-mark revolut-mark" src="/brand/revolut.svg" width="28" height="28" alt=""/>
+     <span><b>Revolut</b><small>EUR / USD</small></span><em className="payment-soon" lang="en">Soon</em>
+    </button>
    </div>
-   <p className="donate-thanks">{tr("Спасибо, и пусть ваши шортс и рилсы набирают миллионы!")}</p>
-  </div>
-  {coin&&<CoinDialog coin={coin} onClose={()=>setCoin(null)}/>}
+  </div>}
  </dialog>;
 }

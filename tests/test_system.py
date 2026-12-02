@@ -41,7 +41,7 @@ def test_restart_signals_own_process_and_stop_detaches_launcher(client, monkeypa
 
 @pytest.mark.skipif(sys.platform != 'darwin', reason='macOS app bundle')
 def test_app_bundle_registers_url_scheme_and_is_signed(tmp_path, monkeypatch):
-    sys.path.insert(0, str(main.ROOT / 'scripts'))
+    sys.path.insert(0, str(main.CODE_ROOT / 'scripts'))
     import build_app
     monkeypatch.setattr(build_app.subprocess, 'run', _no_lsregister(build_app.subprocess.run))
     monkeypatch.setattr(sys, 'argv', ['build_app.py', '--dest', str(tmp_path)])
@@ -51,7 +51,7 @@ def test_app_bundle_registers_url_scheme_and_is_signed(tmp_path, monkeypatch):
     assert info['CFBundleIdentifier'] == 'local.shorts-factory.launcher'
     assert (app / 'Contents/Resources/applet.icns').stat().st_size > 10000
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
-    source = build_app.applescript(main.ROOT)
+    source = build_app.applescript(main.CODE_ROOT)
     assert 'on open location' in source and '--no-open' in source and 'launcher.py' in source
 
 
@@ -62,3 +62,14 @@ def _no_lsregister(run):
             return subprocess.CompletedProcess(args, 0)
         return run(args, **kw)
     return wrapped
+
+
+def test_page_is_never_served_from_a_stale_cache(client):
+    """After an update the desktop WebKit must fetch the new page; hashed assets may be cached forever."""
+    from backend.main import dist
+    page = client.get('/')
+    if dist.exists():
+        assert page.headers['cache-control'] == 'no-cache'
+        asset = next((dist / 'assets').glob('index-*.js'))
+        assert 'immutable' in client.get('/assets/' + asset.name).headers['cache-control']
+    assert 'cache-control' not in client.get('/api/health').headers

@@ -202,3 +202,24 @@ def test_pilot_is_persisted_and_restored_with_existing_voice(integration,monkeyp
     assert 'voice' not in ai.latest_pilot()
     db.execute('DELETE FROM clips WHERE id=?',(cid,))
     assert ai.latest_pilot() is None
+
+def test_voice_not_found_explains_my_voices(integration,monkeypatch):
+    monkeypatch.setattr(ai,'secret',lambda provider:'unit-test-credential')
+    original=httpx.Client
+    def handler(request):
+        return httpx.Response(400,json={'detail':{'status':'voice_not_found','message':"A voice with ID '2HbD5Ppo0GFE4ojXPZjr' was not found."}})
+    monkeypatch.setattr(httpx,'Client',lambda **kwargs:original(transport=httpx.MockTransport(handler),**kwargs))
+    with pytest.raises(ValueError,match='Add to My Voices') as error:
+        ai.test_voice(db.settings(),'2HbD5Ppo0GFE4ojXPZjr')
+    assert '2HbD5Ppo0GFE4ojXPZjr' in str(error.value)
+    with pytest.raises(ValueError,match='Некорректный Voice ID'): ai.test_voice(db.settings(),'../voices')
+
+def test_several_voices_are_saved_and_validated(client):
+    voices=[{'id':'MainVoice1','name':'Main'},{'id':'Backup_2','name':'Backup'}]
+    saved=client.put('/api/settings',json={'values':{'elevenlabs_voices':voices,'elevenlabs_voice_id':'Backup_2'}})
+    assert saved.status_code==200 and saved.json()['values']['elevenlabs_voices']==voices
+    assert ai.voice_list(db.settings())==voices
+    for bad in ([{'id':'a b','name':'x'}],[{'id':'A','name':''}],[{'id':'A','name':'x'},{'id':'A','name':'y'}],[{'id':'A','name':'x','extra':1}],'MainVoice1'):
+        assert client.put('/api/settings',json={'values':{'elevenlabs_voices':bad}}).status_code==400
+    # A single Voice ID from older versions is offered as a voice too.
+    assert ai.voice_list({'elevenlabs_voices':[],'elevenlabs_voice_id':'Legacy'})==[{'id':'Legacy','name':'Legacy'}]

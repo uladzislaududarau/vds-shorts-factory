@@ -90,7 +90,7 @@ def build():
         info = plistlib.loads(info_path.read_bytes())
         info.pop('CFBundleIconName', None)
         info.update({'CFBundleName': APP_NAME, 'CFBundleDisplayName': APP_NAME, 'CFBundleIdentifier': 'local.shorts-factory.launcher',
-                     'CFBundleIconFile': 'applet', 'CFBundleShortVersionString': '1.0.0',
+                     'CFBundleIconFile': 'applet', 'CFBundleShortVersionString': '2.0.1',
                      'CFBundleURLTypes': [{'CFBundleURLName': APP_NAME, 'CFBundleURLSchemes': [SCHEME]}]})
         info_path.write_bytes(plistlib.dumps(info))
         # Editing Info.plist invalidates osacompile's ad-hoc signature; Apple Silicon refuses unsigned code.

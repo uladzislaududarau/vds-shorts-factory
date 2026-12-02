@@ -32,7 +32,7 @@ Only the backend calls `api.openai.com`, using the Responses API, `store:false` 
 ## 2. ElevenLabs
 
 1. Open [Settings → Voice](http://127.0.0.1:8765/?settings=voice#settings).
-2. Enter your ElevenLabs API key and copy the chosen Voice ID from ElevenLabs → Voices.
+2. Enter your ElevenLabs API key. On elevenlabs.io open each voice you want and click **Add to My Voices** in the same account the key belongs to — a Voice Library voice that is not in My Voices returns `voice not found`. Then paste its Voice ID under Add a voice and click Check and add. Several voices can be saved; one is the main voice, the others are backups selectable in montage voiceover, voice samples and Generate Reel revoicing.
 3. Save and Test connection. This checks the selected voice and available TTS models without synthesis. If `voices_read` / `models_read` are disabled, the app reports that but still allows a separate synthesis sample with Text to Speech permission and access to the chosen voice. Catalog-read access is not required just to synthesize.
 4. Select an available TTS model. The initial value is `eleven_multilingual_v2`; availability depends on the account.
 5. Enter up to 1200 characters in Voice sample, confirm consent and click Create voice sample.

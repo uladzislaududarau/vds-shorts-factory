@@ -62,8 +62,9 @@ def preflight(plans,settings):
             text,words=speech_text(transcript,plan)
             if not text: raise ValueError('Для переозвучки нужны распознанные слова. Выполните анализ или выберите режим только музыки.')
             if len(text)>1200: raise ValueError('В одном клипе более 1200 символов речи. Сократите клип для переозвучки.')
-            if not settings['elevenlabs_voice_id']: raise ValueError('Укажите Voice ID в Настройки → Озвучка')
-            digest=hashlib.sha256(db.dump(['voice-v1',text,settings['elevenlabs_voice_id'],settings['elevenlabs_model']]).encode()).hexdigest()
+            voice_id=audio.voice_id or settings['elevenlabs_voice_id']
+            if not voice_id: raise ValueError('Укажите Voice ID в Настройки → Озвучка')
+            digest=hashlib.sha256(db.dump(['voice-v1',text,voice_id,settings['elevenlabs_model']]).encode()).hexdigest()
             if not all((DATA/'previews'/'voices'/f'{digest}{suffix}').exists() for suffix in ('.mp3','.json')): voice_count+=1
     if not music_count and not voice_count: return
     stats=music_stats()
@@ -135,6 +136,10 @@ def compose_music(payload,digest,settings,duration,job_id):
 
 def alignment_words(alignment,offset=0,rate=1):
     chars=alignment['characters'];text=''.join(chars)
+    if len(text)!=len(chars): text=''.join(c[:1] or ' ' for c in chars)
+    # Delivery tags ([excited], [whispers]…) and SSML breaks are directions for the voice, not spoken words:
+    # blank them out (same length, so character timestamps still line up) before splitting into words.
+    text=re.sub(r'\[[^\[\]\n]{1,60}\]|<[^<>\n]{1,80}>',lambda m:' '*len(m.group()),text)
     starts=alignment['character_start_times_seconds'];ends=alignment['character_end_times_seconds']
     return [{'word':match.group(),'start':offset+starts[match.start()]/rate,'end':offset+ends[match.end()-1]/rate} for match in re.finditer(r'\S+',text)]
 
@@ -148,7 +153,7 @@ def prepare_audio(clip_id,plan,transcript,duration,job_id,ffmpeg_sem,settings):
     if audio.mode=='music_voice':
         text,original_words=speech_text(transcript,plan)
         db.job_update(job_id,stage='Переозвучка ElevenLabs',progress=5)
-        voice_meta=voice_preview(text,settings)
+        voice_meta=voice_preview(text,{**settings,'elevenlabs_voice_id':audio.voice_id or settings['elevenlabs_voice_id']})
         voice=DATA/'previews'/'voices'/(voice_meta['url'].rsplit('/',1)[-1]+'.mp3')
         offset=min(original_words[0]['start'],max(0,duration-.5))
         available=duration-offset
@@ -171,5 +176,5 @@ def prepare_audio(clip_id,plan,transcript,duration,job_id,ffmpeg_sem,settings):
         run(args+['-filter_complex',';'.join(filters),'-map','[mix]','-t',duration,'-c:a','pcm_s16le',destination],job_id,timeout=90)
     check_job(job_id)
     return destination,words,{'mode':audio.mode,'original_audio_included':False,'music':record,
-                              'voice_id':settings['elevenlabs_voice_id'] if voice else None,'voice_rate':rate,
+                              'voice_id':(audio.voice_id or settings['elevenlabs_voice_id']) if voice else None,'voice_rate':rate,
                               'note':'Новая музыка и выбранный голос. Исходные эффекты/интонации не сохраняются. Претензии к видеоряду возможны.'}

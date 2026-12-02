@@ -19,9 +19,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from . import db
-from .config import ROOT, DATA, DEFAULTS, SECRET_PATH, safe_path, secret, redact, write_secret
+from .config import APP_VERSION, ROOT, CODE_ROOT, SERVER_PORT, DATA, DEFAULTS, SECRET_PATH, safe_path, secret, redact, write_secret
 from .media import probe, thumbnail, check_space, check_job,run, run_youtube, capabilities, validate_youtube
-from .schemas import AnalyzeOptions, EditPlan, Batch, BatchRender,ApprovalBatch,ExportBatch,SettingsUpdate, URLImport, YouTubeDownload, YouTubeConsent,VoicePreview,AuthorPilot,PublishBatch
+from .schemas import AnalyzeOptions, EditPlan, Batch, BatchRender,ApprovalBatch,ExportBatch,SettingsUpdate, URLImport, YouTubeDownload, YouTubeConsent,VoicePreview,VoiceTest,AuthorPilot,PublishBatch
 from . import youtube_auth, publishing_auth
 from workers.queue import Farm, enqueue, default_plan
 
@@ -35,7 +35,7 @@ async def lifespan(app):
     yield
     farm.stop()
 
-app = FastAPI(title='VDS Shorts Factory',version='1.0.0',lifespan=lifespan)
+app = FastAPI(title='VDS Shorts Factory',version=APP_VERSION,lifespan=lifespan)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request,error):
@@ -48,7 +48,7 @@ async def local_security(request: Request, call_next):
     if host not in ('127.0.0.1','localhost','testserver'):
         return JSONResponse({'detail':'Only localhost hosts are accepted'},status_code=403)
     origin = request.headers.get('origin')
-    if origin and origin not in ('http://127.0.0.1:8765','http://localhost:8765','http://127.0.0.1:5173','http://localhost:5173'):
+    if origin and origin not in (f'http://127.0.0.1:{SERVER_PORT}',f'http://localhost:{SERVER_PORT}','http://127.0.0.1:5173','http://localhost:5173'):
         return JSONResponse({'detail':'Cross-origin request rejected'},status_code=403)
     if request.method not in ('GET','HEAD','OPTIONS') and request.headers.get('x-factory-client') != 'local':
         return JSONResponse({'detail':'Local client header required'},status_code=403)
@@ -56,6 +56,11 @@ async def local_security(request: Request, call_next):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['X-Frame-Options'] = 'DENY'
+    # The page must never come from a cache after an update; hashed /assets/ files never change.
+    if request.url.path.startswith('/assets/'):
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    elif not request.url.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'no-cache'
     return response
 
 @app.exception_handler(ValueError)
@@ -114,7 +119,7 @@ def graceful_exit():
 
 @app.get('/api/health')
 def health():
-    return {'ok':True,'version':'1.0.0','platform':platform.machine(),'os':sys.platform,'local_only':True,'managed':managed_service()}
+    return {'ok':True,'version':APP_VERSION,'platform':platform.machine(),'os':sys.platform,'local_only':True,'managed':managed_service(),'desktop':os.environ.get('VDS_DESKTOP')=='1'}
 
 @app.post('/api/system/restart')
 def system_restart():
@@ -125,7 +130,7 @@ def system_restart():
 @app.post('/api/system/stop')
 def system_stop():
     if not managed_service(): raise ValueError('Остановка доступна, когда сервер запущен через приложение VDS Shorts Factory')
-    if sys.platform!='darwin':   # Windows / Linux: launcher.py serve supervises the server
+    if sys.platform!='darwin' or os.environ.get('VDS_DESKTOP')=='1':
         (ROOT/'.run').mkdir(exist_ok=True)
         (ROOT/'.run/stop-requested').touch()   # the supervisor exits instead of restarting
         graceful_exit()
@@ -663,6 +668,15 @@ def save_settings(payload: SettingsUpdate):
     if not isinstance(values['whisper_model'],str) or not values['whisper_model'].startswith('mlx-community/'): raise ValueError('Use a model from mlx-community')
     for k in ('openai_model','elevenlabs_voice_id','elevenlabs_model'):
         if not isinstance(values[k],str) or (values[k] and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,180}',values[k])): raise ValueError(f'Invalid {k}')
+    voices = values['elevenlabs_voices']
+    if not isinstance(voices,list) or len(voices)>30: raise ValueError('Можно сохранить до 30 голосов')
+    seen = set()
+    for voice in voices:
+        if (not isinstance(voice,dict) or set(voice)!={'id','name'} or not isinstance(voice['id'],str) or not isinstance(voice['name'],str)
+                or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,180}',voice['id']) or not 0<len(voice['name'].strip())<=100 or voice['id'] in seen):
+            raise ValueError('Invalid elevenlabs_voices')
+        seen.add(voice['id'])
+    values['elevenlabs_voices'] = [{'id':v['id'],'name':v['name'].strip()} for v in voices]
     for provider,key in [('gemini',payload.api_key),('openai',payload.openai_api_key),('elevenlabs',payload.elevenlabs_api_key)]:
         if key is not None:
             if any(c.isspace() for c in key.strip()): raise ValueError('API key не должен содержать пробелы или переносы строк')
@@ -696,9 +710,9 @@ def test_openai_connection():
     return test_openai()
 
 @app.post('/api/settings/test-elevenlabs')
-def test_elevenlabs_connection():
+def test_elevenlabs_connection(payload: VoiceTest | None = None):
     from .integrations import test_voice
-    return test_voice(db.settings())
+    return test_voice(db.settings(),payload.voice_id if payload else None)
 
 @app.post('/api/integrations/author-pilot')
 def author_pilot(payload: AuthorPilot):
@@ -713,7 +727,7 @@ def last_author_pilot():
 @app.post('/api/integrations/voice-preview')
 def voice_preview(payload: VoicePreview):
     from .integrations import voice_preview
-    return voice_preview(payload.text,db.settings())
+    return voice_preview(payload.text,db.settings(),voice_id=payload.voice_id)
 
 @app.get('/api/integrations/voice/{digest}')
 def voice_audio(digest: str):
@@ -747,7 +761,9 @@ def _clear_cache():
 
 from .montage import router as montage_router
 app.include_router(montage_router)
+from .motion import router as motion_router
+app.include_router(motion_router)
 
-dist=ROOT/'frontend/dist'
+dist=CODE_ROOT/'frontend/dist'
 if dist.exists():
     app.mount('/',StaticFiles(directory=dist,html=True),name='studio')

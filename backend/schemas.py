@@ -2,6 +2,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 import math
 
+VideoAspect = Literal['9:16', '1:1', '4:5', '16:9']
+VIDEO_SIZES = {'9:16': (1080, 1920), '1:1': (1080, 1080), '4:5': (1080, 1350), '16:9': (1920, 1080)}
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
@@ -89,11 +92,12 @@ class AudioReplacement(StrictModel):
     music_prompt: str = Field(default='Dark cinematic electronic instrumental, tense atmosphere, steady mid-tempo pulse, restrained bass and percussion, no vocals.',min_length=10,max_length=700)
     music_volume: float = Field(default=.3,ge=0,le=1)
     voice_volume: float = Field(default=1,ge=0,le=2)
+    voice_id: str = Field(default='',pattern=r'^[A-Za-z0-9_.:-]{0,180}$')
     consent: bool = False
 
 class EditPlan(StrictModel):
     segments: list[Segment] = Field(min_length=1, max_length=50)
-    aspect: Literal['9:16', '1:1', '4:5', '16:9'] = '9:16'
+    aspect: VideoAspect = '9:16'
     fps: Literal[30, 60] = 30
     crop_mode: Literal['center', 'smart', 'blur', 'split', 'manual'] = 'blur'
     smart_fallback: Literal['center','blur'] = 'blur'
@@ -159,7 +163,7 @@ class Batch(StrictModel):
     ids: list[str] = Field(min_length=1, max_length=100)
 
 class RenderOverrides(StrictModel):
-    aspect: Literal['9:16','1:1','4:5','16:9']
+    aspect: VideoAspect
     fps: Literal[30,60]
     crop_mode: Literal['center','smart','blur','split','manual']
     smart_fallback: Literal['center','blur'] = 'center'
@@ -191,6 +195,10 @@ class SettingsUpdate(StrictModel):
 class VoicePreview(StrictModel):
     consent: Literal[True]
     text: str = Field(min_length=1,max_length=1200)
+    voice_id: str | None = Field(default=None,pattern=r'^[A-Za-z0-9_.:-]{1,180}$')
+
+class VoiceTest(StrictModel):
+    voice_id: str | None = Field(default=None,pattern=r'^[A-Za-z0-9_.:-]{1,180}$')
 
 class AuthorPilot(StrictModel):
     consent: Literal[True]

@@ -28,7 +28,7 @@ The source preview is approximate. After rendering, switch to **ready MP4** and 
 
 **Find the output file.** Queue → completed job → Show in Finder opens the folder and selects that job's file. Render jobs offer Download MP4; ZIP jobs offer archive download. The filename appears below the job title and the full path in a tooltip. Renders are in `data/renders`, ZIPs in `data/exports`. Missing files do not silently open another version.
 
-**Settings.** AI and models offers Local, Gemini and OpenAI. Voice holds the ElevenLabs key, Voice ID, model, voice limits and a separate Eleven Music section. AI pilot is a separate script experiment. See [API connections](AI_CONNECTIONS.md). Test connection submits no material and does not guarantee multimodal analysis support. Supply actual prices for estimated USD budgets. Storage can clear temporary audio, frames and previews, including ElevenLabs samples, after stopping the queue. Originals, AI cache, words, projects and clips remain.
+**Settings.** AI and models offers Local, Gemini and OpenAI. Voice holds the ElevenLabs key, a list of voices (one main, the rest as backups), model, voice limits and a separate Eleven Music section. AI pilot is a separate script experiment. See [API connections](AI_CONNECTIONS.md). Test connection submits no material and does not guarantee multimodal analysis support. Supply actual prices for estimated USD budgets. Storage can clear temporary audio, frames and previews, including ElevenLabs samples, after stopping the queue. Originals, AI cache, words, projects and clips remain.
 
 ## YouTube publishing
 

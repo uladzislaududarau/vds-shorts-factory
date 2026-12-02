@@ -45,7 +45,7 @@ export function useServer(onRecovered:()=>void):Server{
   stop:async()=>{await post('/system/stop');begin('stopping')}};
 }
 
-const LABEL=():Record<ServerState,string>=>({online:tr("Статус: активно"),offline:tr("Статус: остановлен"),starting:tr("Статус: запуск…"),restarting:tr("Статус: перезапуск…"),stopping:tr("Статус: остановка…")});
+const LABEL=():Record<ServerState,string>=>({online:tr("Онлайн"),offline:tr("Статус: остановлен"),starting:tr("Статус: запуск…"),restarting:tr("Статус: перезапуск…"),stopping:tr("Статус: остановка…")});
 
 export function ServerBadge({server,activeJobs}:{server:Server;activeJobs:number}){
  const [open,setOpen]=useState(false),[error,setError]=useState('');

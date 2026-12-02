@@ -1,6 +1,7 @@
 """Privacy cleanup of editable MP4 tags; technical stream fields stay intact."""
 import hashlib
 import threading
+import uuid
 from .config import DATA,FFMPEG
 from .media import run,probe,check_space
 
@@ -28,6 +29,26 @@ def audit(raw):
     return {'metadata_clean':not unexpected,'metadata_cleanup_version':VERSION,
             'unexpected_metadata_fields':unexpected,
             'metadata_note':'Editable tags removed; technical MP4/codec fields remain. This is not an origin or platform-policy guarantee.'}
+
+def clean_encoded_output(path,job_id=None):
+    """Older FFmpeg encoders reinsert stream tags after output metadata is cleared.
+
+    A stream-copy pass clears those tags without recompressing video/audio. Keep
+    the original until the replacement passes both metadata and media checks.
+    """
+    before=probe(path)
+    if audit(before['raw'])['metadata_clean']:return
+    check_space(path.stat().st_size)
+    temporary=path.with_name(path.stem+'-metadata-'+uuid.uuid4().hex[:8]+'.mp4')
+    try:
+        run([FFMPEG,'-hide_banner','-loglevel','error','-y','-i',path,
+             '-map','0:v:0','-map','0:a:0?','-c','copy',*output_options(),'-movflags','+faststart',temporary],job_id,timeout=300)
+        after=probe(temporary)
+        if (not audit(after['raw'])['metadata_clean'] or abs(before['duration']-after['duration'])>.15
+                or any(before.get(key)!=after.get(key) for key in ('width','height','has_audio'))):
+            raise ValueError('Не удалось проверить очистку метаданных MP4')
+        temporary.replace(path)
+    finally:temporary.unlink(missing_ok=True)
 
 def delivery_path(clip,job_id=None):
     from .config import safe_path

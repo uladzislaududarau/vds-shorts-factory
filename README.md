@@ -64,7 +64,7 @@ On Apple Silicon, MLX Whisper transcribes speech using the GPU. Other systems us
 - **Publishing:** upload to YouTube on a schedule.
 - **Interface languages:** English, Russian, Spanish, Portuguese, French, German, Italian, Turkish, Chinese, Japanese, Korean and Hindi.
 
-Read the [user guide](docs/USER_GUIDE.md), [montage guide](docs/MONTAGE.md), [YouTube download guide](docs/YOUTUBE.md), [publishing guide](docs/YOUTUBE_PUBLISHING.md), [OpenAI and ElevenLabs setup](docs/AI_CONNECTIONS.md), [troubleshooting guide](docs/TROUBLESHOOTING.md) or [developer documentation](docs/TECHNICAL.md).
+Read the [user guide](docs/USER_GUIDE.md), [montage guide](docs/MONTAGE.md), [Motion 3D captions](docs/MOTION_3D.md), [YouTube download guide](docs/YOUTUBE.md), [publishing guide](docs/YOUTUBE_PUBLISHING.md), [OpenAI and ElevenLabs setup](docs/AI_CONNECTIONS.md), [troubleshooting guide](docs/TROUBLESHOOTING.md) or [developer documentation](docs/TECHNICAL.md).
 
 ## License
 

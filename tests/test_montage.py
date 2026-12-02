@@ -77,12 +77,15 @@ def test_upload_requires_rights_and_deduplicates(client, tmp_path):
     assert [m['id'] for m in client.get('/api/montage/media?kind=video').json()] == [first['id']]
 
 
-@pytest.mark.parametrize('fmt,size', [('9:16', (1080, 1920)), ('16:9', (1920, 1080))])
-def test_real_montage_render_with_trim_audio_and_captions(client, media, tmp_path, fmt, size):
+@pytest.mark.parametrize('fmt,size,fit', [
+    ('9:16', (1080, 1920), 'blur'), ('16:9', (1920, 1080), 'fit'),
+    ('1:1', (1080, 1080), 'fill'), ('4:5', (1080, 1350), 'blur'),
+])
+def test_real_montage_render_with_trim_audio_and_captions(client, media, tmp_path, fmt, size, fit):
     wide, tall, music = media
     project = client.post('/api/montage/projects', json={'title': 'Тест монтажа'}).json()
     plan = {
-        'format': fmt, 'fit': 'blur' if fmt == '9:16' else 'fit',
+        'format': fmt, 'fit': fit,
         'clips': [
             {'id': 'c1', 'media_kind': 'upload', 'media_id': wide['id'], 'start': .5, 'end': 2.5, 'volume': 1},
             {'id': 'c2', 'media_kind': 'upload', 'media_id': tall['id'], 'start': 0, 'end': 1.5, 'captions': False},
@@ -104,7 +107,7 @@ def test_real_montage_render_with_trim_audio_and_captions(client, media, tmp_pat
     assert (qc['width'], qc['height']) == size
     assert abs(qc['duration'] - 3.5) < .1 and qc['word_count'] == 2
     detail = client.get(f'/api/montage/projects/{project["id"]}').json()
-    assert detail['video_url'] and not detail['stale']
+    assert detail['video_url'] and not detail['stale'] and detail['format'] == fmt
     output = DATA / json.loads(job['checkpoints'])['output_path']
     try:
         info = probe(output)
@@ -156,10 +159,12 @@ def test_caption_preview_and_templates(client):
         style = json.dumps({'template': template['id'], **template['defaults']})
         response = client.get('/api/montage/caption-preview', params={'style': style, 'crop': 'true'})
         assert response.status_code == 200 and response.content[:4] == b'\x89PNG'
-    overlay = client.get('/api/montage/caption-preview', params={'style': json.dumps({'template': 'bold'}), 'format': '16:9'})
     from PIL import Image
     import io
-    assert Image.open(io.BytesIO(overlay.content)).size == (960, 540)
+    for fmt, size in [('16:9', (960, 540)), ('1:1', (540, 540)), ('4:5', (540, 675))]:
+        overlay = client.get('/api/montage/caption-preview', params={'style': json.dumps({'template': 'bold'}), 'format': fmt})
+        assert overlay.status_code == 200
+        assert Image.open(io.BytesIO(overlay.content)).size == size
 
 
 def test_project_reports_its_queued_render_with_audio_items(client, media):
@@ -265,3 +270,246 @@ def test_ai_music_preflight_checks_key_and_limits(client, media, monkeypatch):
     db.execute("UPDATE settings SET value='2' WHERE key='music_seconds_limit'")
     assert 'лимит' in client.post(f'/api/montage/projects/{project["id"]}/music', json=body).json()['detail']
     assert not db.one("SELECT id FROM jobs WHERE kind='montage_music'")
+
+
+def test_ai_voiceover_becomes_media_and_ducks_music_in_render(client, media, monkeypatch):
+    """The voiceover endpoint stores the ElevenLabs MP3 as montage audio; the render lowers music under it."""
+    import hashlib
+    from backend import config, integrations
+    from backend.montage import build_command, MontagePlan, duck_expression
+    wide, tall, music = media
+    monkeypatch.setattr(config, 'secret', lambda p='gemini': 'fixture-not-a-real-key' if p == 'elevenlabs' else '')
+    voices = DATA / 'previews' / 'voices'
+    voices.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(b'voiceover-fixture').hexdigest()
+    spoken = voices / f'{digest}.mp3'
+    run([FFMPEG, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=44100',
+         '-t', '2', '-c:a', 'libmp3lame', spoken])
+    calls = []
+
+    options = []
+
+    def fake_tts(text, settings, limit=1200, voice_id=None, model=None, voice_settings=None, nonce=None):
+        calls.append((text, voice_id, limit))
+        options.append((model, voice_settings, nonce))
+        return {'url': f'/api/integrations/voice/{digest}', 'duration': 2.0, 'cached': False}
+    monkeypatch.setattr(integrations, 'voice_preview', fake_tts)
+    try:
+        project = client.post('/api/montage/projects', json={}).json()
+        body = {'text': 'Hello there', 'voice_id': 'Backup_Voice-1', 'voice_name': 'Backup', 'consent': True}
+        assert client.post(f'/api/montage/projects/{project["id"]}/voice', json={**body, 'consent': False}).status_code == 422
+        assert client.post(f'/api/montage/projects/{project["id"]}/voice', json={**body, 'voice_id': '../x'}).status_code == 422
+        result = client.post(f'/api/montage/projects/{project["id"]}/voice', json=body)
+        assert result.status_code == 200, result.text
+        voice = result.json()
+        assert calls == [('Hello there', 'Backup_Voice-1', 5000)]
+        assert options == [(None, None, None)]  # untouched sliders keep the voice's own ElevenLabs settings
+        project_url = f'/api/montage/projects/{project["id"]}'
+        assert client.get(project_url).json()['last_voice'] == {'text': body['text']}
+        text = '[whispers] Тише…\n\nПроверьте 2026 год.'
+        tuned = {**body, 'text': text, 'model_id': 'eleven_v3', 'speed': 1.15, 'stability': .3, 'style': .2, 'fresh': True}
+        assert client.post(f'/api/montage/projects/{project["id"]}/voice', json={**tuned, 'speed': 1.5}).status_code == 422
+        assert client.post(f'/api/montage/projects/{project["id"]}/voice', json={**tuned, 'model_id': 'Bad/Model'}).status_code == 422
+        assert client.post(f'/api/montage/projects/{project["id"]}/voice', json=tuned).status_code == 200
+        model_id, tuning, nonce = options[-1]
+        assert model_id == 'eleven_v3' and nonce
+        assert tuning == {'stability': .3, 'similarity_boost': .75, 'style': .2, 'use_speaker_boost': True, 'speed': 1.15}
+        assert voice['label'] == 'Backup' and voice['media']['kind'] == 'audio' and abs(voice['media']['duration'] - 2) < .1
+        assert client.get(project_url).json()['revision'] == project['revision']
+        audio_only = {'audio': [{'id': 'voice', 'kind': 'voice', 'media_id': voice['media']['id'],
+                                 'duration': voice['media']['duration']}]}
+        saved_voice = client.put(project_url, json={'title': 'Voice', 'plan': audio_only}).json()
+        track, = saved_voice['plan']['audio']
+        assert saved_voice['duration'] == 0 and track['duration'] == voice['media']['duration']
+        assert track['offset'] == track['at'] == 0
+        assert client.post('/api/montage/projects', json={}).json()['last_voice'] is None
+        monkeypatch.setattr(config, 'secret', lambda p='gemini': '')
+        assert client.post(project_url + '/voice', json={**tuned, 'text': 'Failed take'}).status_code == 400
+
+        plan = {'clips': [{'id': 'c1', 'media_kind': 'upload', 'media_id': wide['id'], 'start': 0, 'end': 3},
+                          {'id': 'c2', 'media_kind': 'upload', 'media_id': tall['id'], 'start': 0, 'end': 2}],
+                'audio': [{'id': 'm1', 'kind': 'music', 'label': 'Fun', 'media_id': music['id'], 'duration': 5, 'volume': .5},
+                          {'id': 'v1', 'kind': 'voice', 'label': 'Backup', 'media_id': voice['media']['id'], 'at': 1, 'duration': 2, 'volume': 1}],
+                'subtitles': {'enabled': False}}
+        saved = client.put(f'/api/montage/projects/{project["id"]}', json={'title': 'Voice', 'plan': plan})
+        assert saved.status_code == 200, saved.text
+        detail = saved.json()
+        assert detail['media']['v1']['media_url'] and detail['plan']['duck'] is True
+        spoken.unlink()
+        assert client.get(project_url).json()['last_voice'] == {'text': text}
+
+        model = MontagePlan.model_validate(detail['plan'])
+        command = ' '.join(map(str, build_command(model, [], DATA / 'temp', None)))
+        assert command.count(":eval=frame") == 1 and duck_expression([(1, 3)], 0) in command
+        model.duck = False
+        assert ':eval=frame' not in ' '.join(map(str, build_command(model, [], DATA / 'temp', None)))
+
+        job = run_job('montage', detail, detail['plan'])
+        qc = json.loads(job['checkpoints'])['qc']
+        assert qc['passed'] and qc['audio_items'] == 2 and abs(qc['duration'] - 5) < .1
+    finally:
+        spoken.unlink(missing_ok=True)
+
+
+def test_duck_expression_is_one_outside_and_low_inside_speech():
+    from backend.montage import duck_expression, DUCK_LEVEL
+    expression = duck_expression([(2, 4), (6, 7)], 1)
+    clip = lambda v, lo, hi: min(hi, max(lo, v))
+    value = lambda t: eval(expression.replace('clip', 'clip'), {'clip': clip, 'max': max, 't': t})
+    assert value(0) == 1 and value(8) == 1
+    assert abs(value(2) - DUCK_LEVEL) < 1e-9 and abs(value(5.5) - DUCK_LEVEL) < 1e-9
+    assert DUCK_LEVEL < value(.85) < 1
+
+
+def test_captions_follow_the_ai_voiceover_when_clips_are_silent(client, media, monkeypatch):
+    """ElevenLabs timestamps become caption words on the timeline; no Whisper run, render burns them in."""
+    import hashlib
+    from backend import config, integrations
+    from backend.montage import MontagePlan, timeline_words, missing_words, voice_words_path
+    wide, tall, _ = media
+    monkeypatch.setattr(config, 'secret', lambda p='gemini': 'fixture-not-a-real-key' if p == 'elevenlabs' else '')
+    voices = DATA / 'previews' / 'voices'
+    voices.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(b'voice-captions-fixture').hexdigest()
+    spoken = voices / f'{digest}.mp3'
+    run([FFMPEG, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:sample_rate=44100',
+         '-t', '3', '-c:a', 'libmp3lame', spoken])
+    text = 'Hello big world'
+    alignment = {'characters': list(text),
+                 'character_start_times_seconds': [i * .2 for i in range(len(text))],
+                 'character_end_times_seconds': [i * .2 + .15 for i in range(len(text))]}
+    monkeypatch.setattr(integrations, 'voice_preview', lambda *a, **k: {'url': f'/api/integrations/voice/{digest}', 'duration': 3.0,
+                                                                         'alignment': alignment, 'cached': False})
+    created = []
+    try:
+        project = client.post('/api/montage/projects', json={}).json()
+        voice = client.post(f'/api/montage/projects/{project["id"]}/voice',
+                            json={'text': text, 'voice_id': 'Voice1', 'voice_name': 'Adam', 'consent': True}).json()
+        mid = voice['media']['id']
+        created.append(voice_words_path(mid))
+        assert [w['word'] for w in voice['words']] == ['Hello', 'big', 'world']
+        plan = {'clips': [{'id': 'c1', 'media_kind': 'upload', 'media_id': wide['id'], 'start': 0, 'end': 3, 'muted': True},
+                          {'id': 'c2', 'media_kind': 'upload', 'media_id': tall['id'], 'start': 0, 'end': 2.5}],
+                'audio': [{'id': 'v1', 'kind': 'voice', 'label': 'Adam', 'media_id': mid, 'at': 1, 'offset': 0, 'duration': 3}],
+                'caption_source': 'voice', 'subtitles': {'enabled': True}}
+        detail = client.put(f'/api/montage/projects/{project["id"]}', json={'title': 'Voice captions', 'plan': plan}).json()
+        assert detail['voice_words'][mid][0]['word'] == 'Hello'
+        model = MontagePlan.model_validate(detail['plan'])
+        words = timeline_words(model, 'unused')
+        assert [w['word'] for w in words] == ['Hello', 'big', 'world']
+        assert abs(words[0]['start'] - 1.0) < 1e-6 and abs(words[1]['start'] - 2.2) < 1e-6   # shifted by the track start
+        assert missing_words(model, 'unused') == []                                           # clips need no Whisper
+        assert client.post(f'/api/montage/projects/{project["id"]}/recognize').json()['ready'] is True
+
+        # Manual corrections win; trimming the track drops words outside it; muted-caption clips stay clean.
+        model.voice_edits = {mid: [{'word': 'Привет', 'start': 0, 'end': .9}, {'word': 'мир', 'start': 2, 'end': 2.9}]}
+        model.audio[0].duration = 1.5
+        assert [w['word'] for w in timeline_words(model, 'unused')] == ['Привет']
+        # The voiceover runs over every clip: the per-clip switch is only for the clips' own speech.
+        model.clips[0].captions = False
+        assert [w['word'] for w in timeline_words(model, 'unused')] == ['Привет']
+
+        # A voiceover made before this feature is matched with the TTS cache by its content.
+        voice_words_path(mid).unlink()
+        (voices / f'{digest}.json').write_text(json.dumps({'alignment': alignment}))
+        created.append(voices / f'{digest}.json')
+        db.execute('UPDATE montage_projects SET last_voice_text=NULL WHERE id=?', (project['id'],))
+        legacy = client.get(f'/api/montage/projects/{project["id"]}').json()
+        assert legacy['last_voice'] == {'text': text}
+        model = MontagePlan.model_validate(detail['plan'])
+        assert [w['word'] for w in timeline_words(model, 'unused')] == ['Hello', 'big', 'world']
+
+        # The clips' own speech is used again when the source is switched back.
+        model.caption_source = 'clips'
+        assert missing_words(model, 'unused')
+
+        job = run_job('montage', detail, detail['plan'])
+        qc = json.loads(job['checkpoints'])['qc']
+        assert qc['passed'] and qc['word_count'] == 3
+    finally:
+        spoken.unlink(missing_ok=True)
+        for path in created:
+            path.unlink(missing_ok=True)
+
+
+def test_audio_layers_are_saved_and_new_music_takes_a_free_layer(client, media):
+    from backend.montage import AudioItem, free_lane, MontagePlan
+    wide, _, music = media
+    voice = AudioItem(id='v', kind='voice', media_id=music['id'], at=0, duration=4, lane=0)
+    assert free_lane([voice], 1, 3, 1) == 1 and free_lane([voice], 4, 6, 1) == 0
+    project = client.post('/api/montage/projects', json={}).json()
+    plan = {'clips': [{'id': 'c1', 'media_kind': 'upload', 'media_id': wide['id'], 'start': 0, 'end': 3}],
+            'audio': [{'id': 'v1', 'kind': 'voice', 'media_id': music['id'], 'duration': 3, 'lane': 0},
+                      {'id': 'f1', 'media_id': music['id'], 'duration': 3, 'volume': .2, 'lane': 2}],
+            'audio_lanes': 3}
+    saved = client.put(f'/api/montage/projects/{project["id"]}', json={'title': 'Layers', 'plan': plan})
+    assert saved.status_code == 200 and saved.json()['plan']['audio'][1]['lane'] == 2 and saved.json()['plan']['audio_lanes'] == 3
+    bad = {**plan, 'audio': [{'id': 'f1', 'media_id': music['id'], 'duration': 3, 'lane': 99}]}
+    assert client.put(f'/api/montage/projects/{project["id"]}', json={'title': 'Layers', 'plan': bad}).status_code == 422
+    # Old plans without layers still load.
+    assert MontagePlan.model_validate({'audio': [{'id': 'a', 'media_id': music['id'], 'duration': 1}]}).audio[0].lane == 0
+
+
+def test_layer_changes_do_not_make_the_finished_video_stale(client, media):
+    wide, _, music = media
+    project = client.post('/api/montage/projects', json={}).json()
+    plan = {'clips': [{'id': 'c1', 'media_kind': 'upload', 'media_id': wide['id'], 'start': 0, 'end': 2.5}],
+            'audio': [{'id': 'm1', 'media_id': music['id'], 'duration': 2}], 'subtitles': {'enabled': False}}
+    detail = client.put(f'/api/montage/projects/{project["id"]}', json={'title': 'Stale', 'plan': plan}).json()
+    run_job('montage', detail, detail['plan'])
+    url = f'/api/montage/projects/{project["id"]}'
+    assert client.get(url).json()['stale'] is False
+    moved = {**plan, 'audio': [{**plan['audio'][0], 'lane': 2}], 'audio_lanes': 3}
+    assert client.put(url, json={'title': 'Stale', 'plan': moved}).json()['stale'] is False   # layout only
+    trimmed = {**moved, 'clips': [{**plan['clips'][0], 'start': .5}]}
+    assert client.put(url, json={'title': 'Stale', 'plan': trimmed}).json()['stale'] is True  # real edit
+
+
+def test_voice_tags_never_reach_captions():
+    """[excited] / <break> are directions for the voice: no caption words, but spoken words keep exact timing."""
+    from backend.audio_replacement import alignment_words
+    text = '[excited] Hi there! <break time="0.5s" /> Bye'
+    chars = list(text)
+    starts = [i * .1 for i in range(len(chars))]
+    words = alignment_words({'characters': chars, 'character_start_times_seconds': starts,
+                             'character_end_times_seconds': [t + .1 for t in starts]})
+    assert [w['word'] for w in words] == ['Hi', 'there!', 'Bye']
+    assert words[0]['start'] == starts[text.index('Hi')] and abs(words[-1]['end'] - (starts[-1] + .1)) < 1e-9
+
+
+def test_voice_settings_and_takes_reach_elevenlabs(isolated_db, monkeypatch):
+    """Tuned settings go to ElevenLabs for that request only; a nonce makes a new take instead of the cached one."""
+    import base64
+    from backend import integrations
+    sent = []
+    sample = DATA / 'temp' / 'tts-fixture.mp3'
+    sample.parent.mkdir(parents=True, exist_ok=True)
+    run([FFMPEG, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=300:sample_rate=44100',
+         '-t', '1', '-c:a', 'libmp3lame', sample])
+    audio = base64.b64encode(sample.read_bytes()).decode()
+
+    def fake_remote(provider, method, path, body=None, **kw):
+        sent.append(body)
+        return {'audio_base64': audio, 'alignment': {'characters': list('Hi'), 'character_start_times_seconds': [0, .2],
+                                                     'character_end_times_seconds': [.2, .4]}}
+    monkeypatch.setattr(integrations, 'remote', fake_remote)
+    monkeypatch.setattr(integrations, 'secret', lambda p='': 'fixture-not-a-real-key')
+    settings = {**isolated_db.settings(), 'elevenlabs_voice_id': 'VoiceA', 'elevenlabs_request_limit': 100}
+    tuning = {'stability': .3, 'similarity_boost': .75, 'style': 0, 'use_speaker_boost': True, 'speed': 1.1}
+    try:
+        plain = integrations.voice_preview('Hi', settings)
+        assert 'voice_settings' not in sent[-1] and sent[-1]['model_id'] == settings['elevenlabs_model']
+        tuned = integrations.voice_preview('Hi', settings, model='eleven_v3', voice_settings=tuning)
+        assert sent[-1]['voice_settings'] == tuning and sent[-1]['model_id'] == 'eleven_v3' and tuned['url'] != plain['url']
+        assert integrations.voice_preview('Hi', settings, model='eleven_v3', voice_settings=tuning)['cached'] is True
+        count = len(sent)
+        take = integrations.voice_preview('Hi', settings, model='eleven_v3', voice_settings=tuning, nonce='take-2')
+        assert len(sent) == count + 1 and take['url'] != tuned['url']
+        with pytest.raises(ValueError):
+            integrations.voice_preview('Hi', settings, model='../x')
+    finally:
+        sample.unlink(missing_ok=True)
+        for record in (plain, tuned, take):
+            name = record['url'].rsplit('/', 1)[-1]
+            for suffix in ('.mp3', '.json'):
+                (DATA / 'previews' / 'voices' / (name + suffix)).unlink(missing_ok=True)

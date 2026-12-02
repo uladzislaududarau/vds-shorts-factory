@@ -1,1 +1,9 @@
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#000000"/><meta name="description" content="Локальная студия анализа видео, создания и экспорта вертикальных роликов."/><title>VDS Shorts Factory</title><link rel="icon" type="image/png" href="/brand/favicon-64.png"/><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"/></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<!doctype html><html lang="ru"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><script>
+(function () {
+  var choice;
+  try { choice = localStorage.getItem('factory-theme'); } catch {}
+  if (choice !== 'dark' && choice !== 'light') choice = 'system';
+  document.documentElement.dataset.preference = choice;
+  document.documentElement.dataset.theme = choice === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : choice;
+})();
+</script><meta name="theme-color" content="#000000"/><meta name="description" content="Локальная студия анализа видео, создания и экспорта вертикальных роликов."/><title>VDS Shorts Factory</title><link rel="icon" type="image/png" href="/brand/favicon-64.png"/><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"/></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>

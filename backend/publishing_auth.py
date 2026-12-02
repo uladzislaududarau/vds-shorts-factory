@@ -9,9 +9,9 @@ import threading
 import time
 from urllib.parse import urlencode
 import httpx
-from .config import ROOT
+from .config import ROOT, SERVER_PORT
 
-REDIRECT='http://127.0.0.1:8765/api/publishing/oauth/callback'
+REDIRECT=f'http://127.0.0.1:{SERVER_PORT}/api/publishing/oauth/callback'
 SCOPE='https://www.googleapis.com/auth/youtube.force-ssl'
 LOCK=threading.RLock()
 FLOWS={}

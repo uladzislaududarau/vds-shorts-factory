@@ -72,6 +72,9 @@ def init():
         CREATE INDEX IF NOT EXISTS clips_source ON clips(source_id);
         ''')
         c.execute('INSERT OR IGNORE INTO migrations VALUES(1,?)', (time.time(),))
+        if not c.execute('SELECT 1 FROM migrations WHERE version=2').fetchone():
+            c.execute('ALTER TABLE montage_projects ADD COLUMN last_voice_text TEXT')
+            c.execute('INSERT INTO migrations VALUES(2,?)', (time.time(),))
         for key, value in DEFAULTS.items():
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)', (key, json.dumps(value)))
 

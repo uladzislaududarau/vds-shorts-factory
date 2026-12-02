@@ -16,6 +16,7 @@ from .media import check_job, check_space, run
 from .schemas import StrictModel, CandidateList
 
 LOCK = threading.RLock()
+VOICE_ID = r'[A-Za-z0-9_.:-]{1,180}'
 
 def remote(provider, method, path, payload=None):
     key = secret(provider)
@@ -34,6 +35,10 @@ def remote(provider, method, path, payload=None):
             detail = data.get('error') or data.get('detail') or {}
             message = detail.get('message') or detail.get('status') if isinstance(detail,dict) else str(detail)
         except (ValueError,AttributeError): message = ''
+        missing = re.search(r"voice with ID '([A-Za-z0-9_.:-]{1,180})' was not found",message or '')
+        if provider=='elevenlabs' and missing:
+            raise ValueError(f'ElevenLabs не нашёл голос {missing.group(1)} в вашем аккаунте. Откройте голос на elevenlabs.io, '
+                             'нажмите «Add to My Voices» в том же аккаунте, где создан API-ключ, и повторите.')
         raise ValueError(redact(f'{provider} HTTP {response.status_code}: {message or "проверьте ключ, права, модель и баланс"}'))
     try: return response.json()
     except ValueError: raise ValueError(f'{provider}: некорректный JSON-ответ') from None
@@ -43,9 +48,17 @@ def test_openai():
     models = sorted([{'id':item['id'],'name':item['id']} for item in result.get('data',[]) if isinstance(item.get('id'),str)],key=lambda item:item['id'])
     return {'ok':True,'models':models,'note':'Ключ и список моделей проверены. Баланс и поддержку изображений проверяет реальный тест.'}
 
-def test_voice(settings):
-    voice = settings['elevenlabs_voice_id']
+def voice_list(settings):
+    """Saved voices; a default Voice ID from older versions is part of the list."""
+    voices = [v for v in settings.get('elevenlabs_voices') or [] if isinstance(v,dict) and v.get('id')]
+    default = settings.get('elevenlabs_voice_id')
+    if default and all(v['id']!=default for v in voices): voices.insert(0,{'id':default,'name':default})
+    return voices
+
+def test_voice(settings,voice_id=None):
+    voice = voice_id or settings['elevenlabs_voice_id']
     if not voice: raise ValueError('Укажите Voice ID ElevenLabs')
+    if not re.fullmatch(VOICE_ID,voice): raise ValueError('Некорректный Voice ID')
     result,models,limited = {},[],[]
     for route,permission in [(f'/v1/voices/{voice}','voices_read'),('/v1/models','models_read')]:
         try:
@@ -59,6 +72,13 @@ def test_voice(settings):
     return {'ok':True,'voice_verified':bool(result),'voice':{'id':result.get('voice_id',voice),'name':result.get('name',voice)},
             'models':[{'id':m['model_id'],'name':m.get('name',m['model_id'])} for m in models if m.get('can_do_text_to_speech')],
             'limited_permissions':limited,'note':note}
+
+def voice_models(settings):
+    """Text-to-speech models of this ElevenLabs account (empty if the key cannot read models)."""
+    if not secret('elevenlabs'): return []
+    try: models = remote('elevenlabs','GET','/v1/models')
+    except ValueError: return []
+    return [{'id':m['model_id'],'name':m.get('name',m['model_id'])} for m in models if isinstance(m,dict) and m.get('can_do_text_to_speech') and re.fullmatch(VOICE_MODEL,str(m.get('model_id','')))]
 
 def strict_schema(model):
     schema = model.model_json_schema()
@@ -251,13 +271,23 @@ def link_pilot_voice(text,record):
             pilot['voice']={k:record[k] for k in ('url','duration','voice_id','model')}
             temporary=path.with_suffix('.tmp');temporary.write_text(db.dump(pilot),encoding='utf-8');temporary.replace(path)
 
-def voice_preview(text,settings):
+VOICE_MODEL = r'^[a-z0-9_]{1,60}$'
+VOICE_TAGS = ('excited','happy','calm','sad','angry','whispers','shouts','laughs','sighs','curious','sarcastic','serious','dramatic')
+
+def voice_preview(text,settings,limit=1200,voice_id=None,model=None,voice_settings=None,nonce=None):
+    """voice_settings (stability, similarity_boost, style, use_speaker_boost, speed) apply to this request only.
+    A nonce forces a new take of the same text instead of the cached one."""
     text = text.strip()
-    if not text or len(text)>1200: raise ValueError('Для пробы нужен текст от 1 до 1200 символов')
-    voice,model = settings['elevenlabs_voice_id'],settings['elevenlabs_model']
+    if not text or len(text)>limit: raise ValueError(f'Для озвучки нужен текст от 1 до {limit} символов')
+    voice,model = voice_id or settings['elevenlabs_voice_id'],model or settings['elevenlabs_model']
     if not voice: raise ValueError('Укажите Voice ID ElevenLabs')
+    if not re.fullmatch(VOICE_ID,voice): raise ValueError('Некорректный Voice ID')
+    if not re.fullmatch(VOICE_MODEL,model): raise ValueError('Некорректная модель ElevenLabs')
     if not secret('elevenlabs'): raise ValueError('Сохраните API-ключ ElevenLabs')
-    digest = hashlib.sha256(db.dump(['voice-v1',text,voice,model]).encode()).hexdigest()
+    key = ['voice-v1',text,voice,model]
+    if voice_settings: key.append(voice_settings)
+    if nonce: key.append(nonce)
+    digest = hashlib.sha256(db.dump(key).encode()).hexdigest()
     directory = DATA/'previews'/'voices'
     audio,manifest = directory/f'{digest}.mp3',directory/f'{digest}.json'
     with LOCK:
@@ -271,10 +301,10 @@ def voice_preview(text,settings):
         check_space(10*1024**2)
         uid = db.uid()
         db.execute('INSERT INTO usage VALUES(?,?,?,?,?,?)',(uid,'elevenlabs:'+model,0,0,None,time.time()))
-        result = remote('elevenlabs','POST',f'/v1/text-to-speech/{voice}/with-timestamps?output_format=mp3_44100_128',{'text':text,'model_id':model})
+        result = remote('elevenlabs','POST',f'/v1/text-to-speech/{voice}/with-timestamps?output_format=mp3_44100_128',{'text':text,'model_id':model,**({'voice_settings':voice_settings} if voice_settings else {})})
         try: binary = base64.b64decode(result.get('audio_base64',''),validate=True)
         except (ValueError,TypeError): raise ValueError('ElevenLabs вернул повреждённое аудио') from None
-        if not 100<len(binary)<10*1024**2: raise ValueError('ElevenLabs вернул пустое или слишком большое аудио')
+        if not 100<len(binary)<20*1024**2: raise ValueError('ElevenLabs вернул пустое или слишком большое аудио')
         alignment = result.get('normalized_alignment') or result.get('alignment') or {}
         chars,starts,ends = [alignment.get(k,[]) for k in ('characters','character_start_times_seconds','character_end_times_seconds')]
         if not chars or len(chars)!=len(starts) or len(chars)!=len(ends): raise ValueError('ElevenLabs не вернул полную временную разметку')
@@ -287,10 +317,11 @@ def voice_preview(text,settings):
         try:
             temporary.write_bytes(binary)
             duration = float(run([FFPROBE,'-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',temporary],timeout=20).strip())
-            if not math.isfinite(duration) or not 0<duration<300 or max(ends)>duration+.5:
+            if not math.isfinite(duration) or not 0<duration<(300 if limit<=1200 else 900) or max(ends)>duration+.5:
                 raise ValueError('Длительность аудио не соответствует разметке')
             run([FFMPEG,'-v','error','-i',temporary,'-f','null','-'],timeout=30)
-            record = {'url':f'/api/integrations/voice/{digest}','duration':duration,'characters':len(text),'voice_id':voice,'model':model,'alignment':alignment,'cached':False}
+            record = {'url':f'/api/integrations/voice/{digest}','duration':duration,'characters':len(text),'voice_id':voice,'model':model,'alignment':alignment,'cached':False,
+                      **({'voice_settings':voice_settings} if voice_settings else {})}
             manifest.write_text(db.dump(record),encoding='utf-8');temporary.replace(audio)
             link_pilot_voice(text,record)
             return record

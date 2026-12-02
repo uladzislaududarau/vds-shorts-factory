@@ -24,3 +24,10 @@ export const IS_WINDOWS=typeof navigator!=='undefined'&&/Windows/.test(navigator
 export const IS_LINUX=typeof navigator!=='undefined'&&/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent);
 export const REVEAL_LABEL=()=>IS_WINDOWS?tr("Показать в Проводнике"):IS_LINUX?tr("Показать в папке"):tr("Показать в Finder");
 export const REVEALED=()=>IS_WINDOWS?tr("Файл выделен в Проводнике"):IS_LINUX?tr("Папка с файлом открыта"):tr("Файл выделен в Finder");
+// ElevenLabs voices saved in settings. A single Voice ID from older versions counts as the first voice.
+export type Voice={id:string;name:string};
+export const voiceList=(values:any):Voice[]=>{
+ const list:Voice[]=(Array.isArray(values?.elevenlabs_voices)?values.elevenlabs_voices:[]).filter((v:any)=>v&&typeof v.id==='string'&&v.id);
+ const fallback=values?.elevenlabs_voice_id;
+ return fallback&&!list.some(v=>v.id===fallback)?[{id:fallback,name:fallback},...list]:list;
+};

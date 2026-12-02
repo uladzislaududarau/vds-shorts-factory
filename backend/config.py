@@ -3,7 +3,11 @@ import re
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+APP_VERSION = '2.0.1'
+CODE_ROOT = Path(__file__).resolve().parents[1]
+# Signed bundles are read-only; source installs retain their existing layout.
+ROOT = Path(os.environ.get('SHORTS_HOME', CODE_ROOT)).expanduser().resolve()
+SERVER_PORT = int(os.environ.get('SHORTS_PORT', '8765'))
 DATA = ROOT / 'data'
 DB_PATH = Path(os.environ.get('SHORTS_DB', ROOT / 'database/factory.sqlite3'))
 for name in ('sources', 'audio', 'transcripts', 'thumbnails', 'ai-cache', 'projects', 'previews', 'renders', 'exports', 'temp', 'models','audio-replacements'):
@@ -29,7 +33,7 @@ DEFAULTS = {
     'openai_model': '', 'openai_budget_usd': 2.0, 'openai_request_limit': 10,
     'openai_input_price_per_million': None, 'openai_output_price_per_million': None,
     'openai_max_output_tokens': 4096,
-    'elevenlabs_voice_id': '', 'elevenlabs_model': 'eleven_multilingual_v2',
+    'elevenlabs_voice_id': '', 'elevenlabs_voices': [], 'elevenlabs_model': 'eleven_multilingual_v2',
     'elevenlabs_request_limit': 10,
     'music_model': 'music_v2_5','music_request_limit':60,'music_seconds_limit':1800,
     'publish_language':'en','publish_category':'20','publish_made_for_kids':None,

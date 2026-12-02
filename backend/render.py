@@ -6,10 +6,9 @@ from . import db
 from .config import DATA, FFMPEG, safe_path
 from .media import run, probe, check_space, check_job
 from .schemas import EditPlan, Segment
+from .schemas import VIDEO_SIZES as SIZES
 from .subtitles import remap_words, export_text, raster_captions
-from .metadata import output_options,audit
-
-SIZES = {'9:16': (1080,1920), '1:1': (1080,1080), '4:5': (1080,1350), '16:9': (1920,1080)}
+from .metadata import output_options,audit,clean_encoded_output
 
 def remove_long_pauses(plan, transcript):
     from .analysis import transcript_words
@@ -188,6 +187,7 @@ def render(source, transcript, plan_data, job_id, destination, ffmpeg_sem, audio
                 run(args + ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', plan.quality, '-threads', '2', destination], job_id)
                 encoder = 'libx264'
         db.job_update(job_id, stage='Quality check', progress=88)
+        clean_encoded_output(destination,job_id)
         qc = quality_check(destination, duration, width, height, plan.fps, bool(original_audio or replacement), job_id)
         qc.update({'warnings': list(dict.fromkeys(warnings)), 'encoder': encoder, 'subtitle_engine': 'Pillow RGBA + FFmpeg overlay',
                    'word_count': len(words), 'semantic_review': 'Manual review required; semantic accuracy is not automatically certified',

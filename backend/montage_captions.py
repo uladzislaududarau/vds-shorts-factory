@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import Field
 
 from .schemas import StrictModel
+from .motion import MotionSettings
 
 SUPPLEMENTAL = Path('/System/Library/Fonts/Supplemental')
 SYSTEM = Path('/System/Library/Fonts')
@@ -62,6 +63,9 @@ class CaptionStyle(StrictModel):
     words: int = Field(default=3, ge=1, le=6)
     outline: int = Field(default=8, ge=0, le=14)
     position: float = Field(default=.7, ge=.1, le=.9)
+    # 'classic' = the Pillow templates above; 'motion' = Cinematic Motion Captions (3D, drawn by the app window).
+    mode: Literal['classic', 'motion'] = 'classic'
+    motion: MotionSettings = Field(default_factory=MotionSettings)
 
 def template_list():
     return [{'id': key, 'label': value['label'], 'hint': value['hint'], 'defaults': value['defaults']} for key, value in TEMPLATES.items()]
