@@ -6,6 +6,8 @@ import subprocess
 import sys
 import socket
 
+import pytest
+
 
 def test_desktop_separates_state_from_code_and_keeps_worker_imports(tmp_path):
     code = Path(__file__).resolve().parents[1]
@@ -39,6 +41,7 @@ def test_desktop_stop_sets_flag_without_launching_legacy_launcher(client, monkey
         (main.ROOT/'.run/stop-requested').unlink(missing_ok=True)
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='scripts/macos/server.py is the macOS desktop bundle server (POSIX fcntl lock)')
 def test_occupied_port_does_not_open_database_or_import_backend(tmp_path):
     script = Path(__file__).resolve().parents[1]/'scripts/macos/server.py'
     with socket.socket() as occupied:
