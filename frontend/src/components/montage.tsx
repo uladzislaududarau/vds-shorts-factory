@@ -1286,6 +1286,7 @@ const TUNING_KEY='factory-voice-tuning';
 const readTuning=():Tuning=>{try{return {...TUNING_DEFAULT,...JSON.parse(localStorage.getItem(TUNING_KEY)||'{}')}}catch{return TUNING_DEFAULT}};
 // Delivery tags for Eleven v3 and newer: the label is what the user reads, the tag is what the model gets.
 const VOICE_TAG_LABEL=():Record<string,string>=>({excited:tr("воодушевлённо"),happy:tr("радостно"),calm:tr("спокойно"),serious:tr("серьёзно"),sad:tr("грустно"),angry:tr("сердито"),dramatic:tr("драматично"),curious:tr("с интересом"),sarcastic:tr("с сарказмом"),whispers:tr("шёпотом"),shouts:tr("громко"),laughs:tr("смех"),sighs:tr("вздох")});
+const VOICE_MODELS=[{id:'eleven_v4',name:'Eleven v4'},{id:'eleven_v3',name:'Eleven v3'},{id:'eleven_multilingual_v2',name:'Eleven Multilingual v2'},{id:'eleven_flash_v2_5',name:'Eleven Flash v2.5'}];
 const supportsTags=(model:string)=>/^eleven_v([3-9]|\d\d)/.test(model);
 const spokenText=(text:string)=>text.replace(/\[[^\[\]\n]{1,60}\]|<[^<>\n]{1,80}>/g,' ').replace(/\s+/g,' ').trim();
 const two=(n:number)=>n.toFixed(2).replace('.',',');
@@ -1304,8 +1305,8 @@ function VoiceoverGenerator({current,mediaUrl,busy,previousText,draftRef,onGener
  const setTuning=(p:Partial<Tuning>)=>setTuningState(t=>{const next={...t,...p};try{localStorage.setItem(TUNING_KEY,JSON.stringify(next))}catch{}return next});
  const voices:Voice[]=config?voiceList(config.values):[];
  const chosen=voices.find(v=>v.id===voiceId)||voices.find(v=>v.id===config?.values?.elevenlabs_voice_id)||voices[0];
- const fallbackModel=config?.values?.elevenlabs_model||'eleven_multilingual_v2';
- const modelOptions=useMemo(()=>{const list=[...models];for(const id of [fallbackModel,'eleven_multilingual_v2','eleven_v3'])if(!list.some(m=>m.id===id))list.push({id,name:id});return list},[models,fallbackModel]);
+ const fallbackModel=config?.values?.elevenlabs_model||'eleven_v3';
+ const modelOptions=useMemo(()=>{const list=[...models];for(const m of VOICE_MODELS)if(!list.some(x=>x.id===m.id))list.push(m);if(!list.some(m=>m.id===fallbackModel))list.push({id:fallbackModel,name:fallbackModel});return list},[models,fallbackModel]);
  const model=modelOptions.some(m=>m.id===tuning.model)?tuning.model:fallbackModel;
  const tags=supportsTags(model);
  const spoken=spokenText(text);

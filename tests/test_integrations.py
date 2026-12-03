@@ -185,7 +185,7 @@ def test_voice_read_permissions_are_optional_for_generation(integration,monkeypa
     result=ai.test_voice({**db.settings(),'elevenlabs_voice_id':'testvoice'})
     assert result['ok'] and not result['voice_verified']
     assert result['limited_permissions']==['voices_read','models_read']
-    assert result['models']==[]
+    assert [m['id'] for m in result['models']]==['eleven_v4','eleven_v3','eleven_multilingual_v2','eleven_flash_v2_5']
 
 def test_pilot_is_persisted_and_restored_with_existing_voice(integration,monkeypatch,source):
     cid=db.uid()

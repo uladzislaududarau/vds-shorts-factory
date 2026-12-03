@@ -70,15 +70,25 @@ def test_voice(settings,voice_id=None):
             limited.append(permission)
     note = ('Ключ распознан, но чтение отключено: '+', '.join(limited)+'. Синтез проверяется отдельно кнопкой «Создать пробу голоса».') if limited else 'Доступ к голосу и моделям проверен. Речь не генерировалась.'
     return {'ok':True,'voice_verified':bool(result),'voice':{'id':result.get('voice_id',voice),'name':result.get('name',voice)},
-            'models':[{'id':m['model_id'],'name':m.get('name',m['model_id'])} for m in models if m.get('can_do_text_to_speech')],
+            'models':[{'id':i,'name':n} for i,n in KNOWN_VOICE_MODELS]+[{'id':m['model_id'],'name':m.get('name',m['model_id'])} for m in models if m.get('can_do_text_to_speech') and m.get('model_id') not in dict(KNOWN_VOICE_MODELS)],
             'limited_permissions':limited,'note':note}
 
+# Current ElevenLabs speech models, newest first. They are offered even when the key
+# cannot read /v1/models; models the account reports are added after them.
+KNOWN_VOICE_MODELS = (('eleven_v4','Eleven v4'),('eleven_v3','Eleven v3'),
+    ('eleven_multilingual_v2','Eleven Multilingual v2'),('eleven_flash_v2_5','Eleven Flash v2.5'))
+
 def voice_models(settings):
-    """Text-to-speech models of this ElevenLabs account (empty if the key cannot read models)."""
-    if not secret('elevenlabs'): return []
+    """Known text-to-speech models plus any others this ElevenLabs account reports."""
+    result = [{'id':i,'name':n} for i,n in KNOWN_VOICE_MODELS]
+    if not secret('elevenlabs'): return result
     try: models = remote('elevenlabs','GET','/v1/models')
-    except ValueError: return []
-    return [{'id':m['model_id'],'name':m.get('name',m['model_id'])} for m in models if isinstance(m,dict) and m.get('can_do_text_to_speech') and re.fullmatch(VOICE_MODEL,str(m.get('model_id','')))]
+    except ValueError: return result
+    known = {m['id'] for m in result}
+    for m in models if isinstance(models,list) else []:
+        if isinstance(m,dict) and m.get('can_do_text_to_speech') and re.fullmatch(VOICE_MODEL,str(m.get('model_id',''))) and m['model_id'] not in known:
+            result.append({'id':m['model_id'],'name':m.get('name') or m['model_id']}); known.add(m['model_id'])
+    return result
 
 def strict_schema(model):
     schema = model.model_json_schema()

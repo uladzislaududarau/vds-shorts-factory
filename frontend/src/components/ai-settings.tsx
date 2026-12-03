@@ -5,6 +5,8 @@ import {AlertCircle,ExternalLink,Loader2,Plus,Trash2} from 'lucide-react';
 import {Button} from './ui/button';
 import {api,post,voiceList,type Clip,type Voice} from '../lib';
 
+const KNOWN_VOICE_MODELS=[{id:'eleven_v4',name:'Eleven v4'},{id:'eleven_v3',name:'Eleven v3'},{id:'eleven_multilingual_v2',name:'Eleven Multilingual v2'},{id:'eleven_flash_v2_5',name:'Eleven Flash v2.5'}];
+const voiceModelOptions=(models:{id:string;name:string}[],current:string)=>{const list=[...KNOWN_VOICE_MODELS];for(const m of models)if(m?.id&&!list.some(x=>x.id===m.id))list.push({id:m.id,name:m.name||m.id});if(current&&!list.some(x=>x.id===current))list.push({id:current,name:current});return list};
 const Field=({label,hint,children}:{label:string;hint?:string;children:ReactNode})=><label className="field"><span>{label}</span>{children}{hint&&<small>{hint}</small>}</label>;
 type Props={config:any;values:any;change:(key:string,value:any)=>void;keys:Record<string,string>;setKey:(key:string,value:string)=>void;save:()=>Promise<any>};
 
@@ -61,6 +63,7 @@ export function VoiceSettings({config,values,change,keys,setKey,save}:Props){
  const {busy,error,note,action,last}=useAction(save),[models,setModels]=useState<any[]>([]);
  const [text,setText]=useState('Every detail tells a story. Let’s take a closer look.'),[consent,setConsent]=useState(false),[audio,setAudio]=useState<any>(null);
  const voices=voiceList(values),[newVoice,setNewVoice]=useState(''),[previewVoice,setPreviewVoice]=useState('');
+ useEffect(()=>{api('/montage/voice-models').then(r=>setModels(r.models||[])).catch(()=>{})},[]);
  const fallback=values.elevenlabs_voice_id||voices[0]?.id||'';
  // Voices are stored right away: the montage and batch renders read them from the server.
  const storeVoices=async(next:Voice[],main:string)=>{
@@ -92,7 +95,7 @@ export function VoiceSettings({config,values,change,keys,setKey,save}:Props){
     </li>)}</ul>}
     <div className="notice-box voice-hint"><AlertCircle size={15}/><span>{tr("Перед добавлением откройте голос на elevenlabs.io и нажмите «Add to My Voices» — в том же аккаунте, где создан API-ключ. Голос, которого нет в My Voices, ElevenLabs не найдёт.")} <a className="inline-link" href="https://elevenlabs.io/app/voice-lab" target="_blank" rel="noreferrer">{tr("Открыть My Voices")}</a></span></div>
     <div className="voice-add"><Field label={tr("Добавить голос · Voice ID")} hint={tr("Скопируйте ID голоса из ElevenLabs → My Voices.")}><input value={newVoice} onChange={e=>setNewVoice(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&newVoice.trim()){e.preventDefault();addVoice()}}} placeholder={tr("Например, 2HbD5Ppo0GFE4ojXPZjr")} spellCheck={false} autoComplete="off"/></Field><Button disabled={!!busy||!newVoice.trim()||(!config.elevenlabs_key_connected&&!keys.elevenlabs_api_key)} onClick={addVoice}>{busy==='voice-add'?<Loader2 size={14} className="spin"/>:<Plus size={14}/>}{tr("Проверить и добавить")}</Button></div>
-    <Field label={tr("Модель озвучки")}><input list="voice-models" value={values.elevenlabs_model} onChange={e=>{change('elevenlabs_model',e.target.value);setAudio(null)}}/><datalist id="voice-models">{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</datalist></Field>
+    <Field label={tr("Модель озвучки")} hint={tr("Eleven v4 и v3 понимают эмоциональные теги вроде [excited].")}><Select value={values.elevenlabs_model} onChange={e=>{change('elevenlabs_model',e.target.value);setAudio(null)}}>{voiceModelOptions(models,values.elevenlabs_model).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</Select></Field>
     <Field label={tr("Лимит генераций ElevenLabs")} hint={tr("Накопительно использовано попыток: {0}. Одна проба — до 1200 символов; денежные расходы смотрите в ElevenLabs.",[config.integration_usage?.elevenlabs?.requests||0])}><input type="number" min={1} max={1000} step={1} value={values.elevenlabs_request_limit} onChange={e=>change('elevenlabs_request_limit',+e.target.value)}/></Field>
     <div className="button-row"><Button disabled={!!busy||!fallback} onClick={async()=>{const r=await action('connection',()=>post('/settings/test-elevenlabs'));if(r)setModels(r.models)}}>Test connection</Button><Button variant="ghost" disabled={!!busy||!config.elevenlabs_key_connected} onClick={()=>{if(confirm(tr("Удалить сохранённый ключ ElevenLabs?")))action('delete',()=>api('/settings',{method:'PUT',body:JSON.stringify({values:{},elevenlabs_api_key:''})}))}}>{tr("Удалить ключ")}</Button></div>
     {last!=='voice'&&<Result busy={busy} error={error} note={note}/>}
