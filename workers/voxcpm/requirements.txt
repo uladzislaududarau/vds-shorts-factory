@@ -1,0 +1,7 @@
+# Top-level packages of the local VoxCPM2 service. Installed from requirements.lock (pinned, with hashes):
+#   uv pip compile requirements.txt --python-version 3.12 --python-platform aarch64-apple-darwin --generate-hashes -o requirements.lock
+mlx-audio==0.6.9
+fastapi
+uvicorn
+python-multipart
+soundfile

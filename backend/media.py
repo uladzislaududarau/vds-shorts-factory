@@ -75,11 +75,11 @@ def stop_tree(p):
             pass
         p.wait()
 
-def run(args, job_id=None, timeout=3600, on_progress=None):
+def run(args, job_id=None, timeout=3600, on_progress=None, env=None):
     """No shell. File-backed stderr prevents pipe deadlocks and unbounded memory."""
     import tempfile
     with tempfile.TemporaryFile() as err, tempfile.TemporaryFile() as out:
-        p = subprocess.Popen([str(a) for a in args], stdout=out, stderr=err, stdin=subprocess.DEVNULL, **ISOLATED)
+        p = subprocess.Popen([str(a) for a in args], stdout=out, stderr=err, stdin=subprocess.DEVNULL, env=env, **ISOLATED)
         began = time.monotonic()
         try:
             while p.poll() is None:

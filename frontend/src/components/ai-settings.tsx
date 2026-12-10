@@ -1,4 +1,5 @@
 import {tr} from '../i18n';
+import {VoxCPMSettings} from './voxcpm-voice';
 import {Select} from './ui/select';
 import {useEffect,useState,type ReactNode} from 'react';
 import {AlertCircle,ExternalLink,Loader2,Plus,Trash2} from 'lucide-react';
@@ -109,6 +110,7 @@ export function VoiceSettings({config,values,change,keys,setKey,save}:Props){
     {audio&&<div className="voice-result"><audio controls src={audio.url}/><p>{audio.duration.toFixed(1)} {tr("с ·")} {audio.cached?tr("Из кэша"):tr("Новая озвучка")}</p><a href={audio.url} download="voice-preview.mp3" className="text-link">{tr("Скачать MP3")}</a></div>}
    </div>
   </div>
+  <VoxCPMSettings/>
   <div className="settings-row integration-settings"><div><h2>{tr("Eleven Music · замена музыки")}</h2><p>{tr("Используется прямо в Generate Reel для одного или выбранной пачки клипов. На каждый клип создаётся самостоятельная инструментальная композиция по настроению и темпу.")}</p><p>{tr("Нужен доступ Music Generation в ключе ElevenLabs и подходящий платный тариф. TTS и музыка — разные возможности одного сервиса.")}</p><a className="text-link" href="https://elevenlabs.io/music-terms" target="_blank" rel="noreferrer">{tr("Условия Eleven Music")}<ExternalLink size={13}/></a></div>
    <div className="panel settings-form"><Field label={tr("Модель музыки")}><Select value={values.music_model} onChange={e=>change('music_model',e.target.value)}>{['music_v2_5','music_v2','music_v1'].map(model=><option key={model}>{model}</option>)}</Select></Field>
     <Field label={tr("Лимит запросов музыки")} hint={tr("Уже попыток: {0}. Один клип — до одного нового запроса музыки.",[config.integration_usage?.music?.requests||0])}><input type="number" min={1} max={1000} step={1} value={values.music_request_limit} onChange={e=>change('music_request_limit',+e.target.value)}/></Field>

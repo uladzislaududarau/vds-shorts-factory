@@ -1,9 +1,13 @@
 import {tr} from '../i18n';
 import {Select} from './ui/select';
 import React,{useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
-import {ArrowLeft,ArrowDown,ArrowUp,AudioLines,Check,CheckCircle2,Clapperboard,Download,Film,FolderOpen,Library,Loader2,Music,Pause,Play,Plus,Scissors,Subtitles,Trash2,Upload,Volume2,VolumeX,X,Monitor,Smartphone,AlertCircle,Sparkles,Mic,Square,RectangleVertical} from 'lucide-react';
+import {ArrowLeft,ArrowDown,ArrowUp,AudioLines,Check,CheckCircle2,Clapperboard,Download,Film,FolderOpen,Library,Loader2,Music,Pause,Play,Plus,Scissors,Subtitles,Trash2,Upload,Volume2,VolumeX,X,Monitor,Smartphone,AlertCircle,Sparkles,Mic,Square,RectangleVertical,Gauge} from 'lucide-react';
 import {Button} from './ui/button';
 import {CloseButton} from './ui/close-button';
+import {VoxCPMVoice,type VoiceReference,type VoxCPMSource} from './voxcpm-voice';
+import {VoiceTakes} from './voice-takes';
+// Local takes are labelled «VoxCPM2» or «VoxCPM2 · <saved voice>».
+const isLocalVoice=(label?:string|null)=>!!label?.startsWith('VoxCPM2');
 import {api,post,time,voiceList,REVEAL_LABEL,type Clip,type Job,type Source,type Voice} from '../lib';
 import {VIDEO_SIZES,type VideoAspect} from '../video-formats';
 import {DEFAULT_MOTION,type MotionSettings,type Spec as MotionSpec,type Timeline as MotionTimeline,type FaceSample} from '../motion/types';
@@ -170,6 +174,12 @@ function MontageEditor({projectId,onClose,clips,sources,jobs,toast,onQueue}:{pro
  const [faces,setFaces]=useState<{key:string;faces:FaceSample[]}>({key:'',faces:[]});
  const player=useRef<PlayerHandle>(null);
  const voiceDraft=useRef<string|null>(null);
+ const voiceInFlight=useRef(false);
+ // The provider choice is remembered in the browser; the voice sample is not (it stays in this editor session).
+ const [voiceProvider,setVoiceProviderState]=useState<VoiceProvider>(()=>{try{return localStorage.getItem(PROVIDER_KEY)==='voxcpm'?'voxcpm':'elevenlabs'}catch{return 'elevenlabs'}});
+ const setVoiceProvider=(value:VoiceProvider)=>{setVoiceProviderState(value);try{localStorage.setItem(PROVIDER_KEY,value)}catch{}};
+ const [voiceReference,setVoiceReference]=useState<VoiceReference|null>(null);
+ const [voiceRequest,setVoiceRequest]=useState<VoiceProvider|null>(null),[voiceError,setVoiceError]=useState('');
  const version=useRef(0);
 
  const apply=(p:Project,replacePlan:boolean)=>{setProject(p);setMedia(m=>({...m,...(p.media||{})}));if(replacePlan&&p.plan){setPlan(packLanes(p.plan));setTitle(p.title)}};
@@ -278,27 +288,57 @@ function MontageEditor({projectId,onClose,clips,sources,jobs,toast,onQueue}:{pro
   try{if(!(await flush()))return false;await post(`/montage/projects/${projectId}/music`,body);await load('keep');toast(tr("ElevenLabs сочиняет музыку. Можно продолжать монтаж."));return true}
   catch(e:any){toast(e.message,true);return false}finally{setBusy(false)}
  };
- const generateVoice=async(body:VoiceBody)=>{
+ const placeVoice=(result:VoiceResult,text:string,message?:string)=>{
+  const {media:take,label,words}=result;
+  const id=uid();
+  setMedia(x=>({...x,[id]:{title:take.title,duration:take.duration,media_url:take.media_url}}));
+  setProject(x=>x&&({...x,last_voice:{text},voice_words:{...(x.voice_words||{}),[take.id]:words??null}}));
+  update(p=>{
+   const current=p.audio.find(a=>a.kind==='voice');
+   const audio=p.audio.filter(a=>a.kind!=='voice');
+   const at=current?.at??0;
+   const lane=current?laneOf(current):freeLane(audio,at,at+take.duration);
+   const item:AudioItem={id,kind:'voice',label,media_id:take.id,at,offset:0,duration:take.duration,volume:current?.volume??1,fade_in:0,fade_out:0,lane};
+   // Keep the previous take's position, lane and volume even if they changed during synthesis.
+   if(current)audio.splice(p.audio.indexOf(current),0,item);else audio.push(item);
+   const silent=p.clips.every(c=>c.muted||c.volume===0||media[c.id]?.has_audio===false);
+   const useVoice=!current&&(silent||captionWords.length===0);
+   return {...p,audio,audio_lanes:Math.max(laneCount(p),lane+1),...(useVoice?{caption_source:'voice' as const}:{})};
+  });
+  setSelectedAudio(id);
+  toast(message||tr("Озвучка готова и добавлена целиком · {0}",[seconds(take.duration)]));
+ };
+ // A take from the history goes back on the timeline in place of the current voice, with its own word timings.
+ const restoreTake=async(takeId:string)=>{
+  const take=await api<{media_id:string;name:string;label:string;text:string;duration:number;media_url:string;words:Word[]|null}>(`/montage/projects/${projectId}/voice/takes/${takeId}`);
+  placeVoice({media:{id:take.media_id,title:take.name||take.label,duration:take.duration,media_url:take.media_url},label:take.label,words:take.words},take.text,tr("Дубль на таймлайне · {0}",[seconds(take.duration)]));
+ };
+ const generateVoice=async(request:VoiceRequest)=>{
+  if(voiceInFlight.current)return false;
+  voiceInFlight.current=true;
+  setVoiceRequest(request.provider);
+  setVoiceError('');
   setBusy(true);
   try{
    if(!(await flush()))return false;
-   const r=await post(`/montage/projects/${projectId}/voice`,body);
-   const m=r.media,current=plan.audio.find(a=>a.kind==='voice');
-   const at=current?current.at:0;
-   const length=m.duration;
-   const lane=current?laneOf(current):freeLane(plan.audio.filter(a=>a.kind!=='voice'),at,at+length);
-   const item:AudioItem={id:uid(),kind:'voice',label:r.label,media_id:m.id,at,offset:0,duration:length,volume:current?.volume??1,fade_in:0,fade_out:0,lane};
-   setMedia(x=>({...x,[item.id]:{title:m.title,duration:m.duration,media_url:m.media_url}}));
-   setProject(x=>x&&({...x,last_voice:{text:body.text},voice_words:{...(x.voice_words||{}),[m.id]:r.words??null}}));
-   // One voiceover at a time: a new take replaces the previous one at the same position.
-   const silent=plan.clips.every(c=>c.muted||c.volume===0||media[c.id]?.has_audio===false);
-   // Use the first take's timestamps when there are no usable captions from the clips.
-   const useVoice=!current&&(silent||captionWords.length===0);
-   update(p=>({...p,audio:[...p.audio.filter(a=>a.kind!=='voice'),item],audio_lanes:Math.max(laneCount(p),lane+1),...(useVoice?{caption_source:'voice' as const}:{})}));
-   setSelectedAudio(item.id);
-   toast(tr("Озвучка готова и добавлена целиком · {0}",[seconds(length)]));
+   const path=`/montage/projects/${projectId}/voice`;
+   if(request.provider==='voxcpm'){
+    const form=new FormData();
+    form.set('text',request.text);
+    if('voiceId' in request.source)form.set('voice_id',request.source.voiceId);
+    else form.set('reference',request.source.wave,'reference.wav');
+    const result=await api<VoiceResult>(path+'/voxcpm',{method:'POST',body:form});
+    placeVoice(result,request.text);
+   }else{
+    const result:VoiceResult=await post(path,request.body);
+    placeVoice(result,request.body.text);
+   }
    return true;
-  }catch(e:any){toast(e.message,true);return false}finally{setBusy(false)}
+  }catch(e:any){
+   if(request.provider==='voxcpm')setVoiceError(e.message);
+   else toast(e.message,true);
+   return false;
+  }finally{voiceInFlight.current=false;setVoiceRequest(null);setBusy(false)}
  };
  const applyVariant=(v:Variant)=>{
   const current=plan.audio.find(a=>a.kind==='music');
@@ -344,21 +384,25 @@ function MontageEditor({projectId,onClose,clips,sources,jobs,toast,onQueue}:{pro
 
   <div className="montage-grid">
    <div className="montage-preview">
+    <PreviewToolbar plan={plan} onChange={patch=>{if(patch.format&&patch.format!==plan.format)setShowResult(false);update(p=>({...p,...patch}))}}/>
     <Player ref={player} plan={plan} media={media} starts={starts} total={total} wordsFor={wordsFor} timelineWords={voiceSource?voiceWords||[]:null} result={showResult&&project.video_url?project.video_url+'?v='+project.revision+(project.last_render?.id||''):null} onTime={setPlayhead} motion={motionSpec} toast={toast}/>
    </div>
 
    <div className="edit-panel montage-panel">
-    <div className="editor-tabs">{[['clips',tr("1 · Клипы"),Scissors],['audio',tr("2 · Звук"),AudioLines],['subtitles',tr("3 · Субтитры"),Subtitles],['format',tr("4 · Формат"),Monitor]].map(([id,label,Icon]:any)=><button key={id} className={tab===id?'selected':''} onClick={()=>setTab(id)}><Icon size={16}/>{label}</button>)}</div>
+    <div className="editor-tabs">{[['clips',tr("1 · Клипы"),Scissors],['audio',tr("2 · Звук"),AudioLines],['subtitles',tr("3 · Субтитры"),Subtitles]].map(([id,label,Icon]:any)=><button key={id} className={tab===id?'selected':''} onClick={()=>setTab(id)}><Icon size={16}/>{label}</button>)}</div>
     <div className="edit-content">
      {tab==='clips'&&<ClipsPanel plan={plan} media={media} selected={selectedClip} onSelect={id=>{setSelected(id);const i=plan.clips.findIndex(c=>c.id===id);if(i>=0)player.current?.seek(starts[i])}} onAdd={addClips} onChange={changeClip} onMove={moveClip} onRemove={removeClip} onPicker={()=>setPickerOpen(true)} toast={toast} playhead={playhead} starts={starts}/>}
      {tab==='audio'&&<AudioPanel tab={audioTab} onTab={setAudioTab}
       music={<MusicGenerator total={total} job={musicJob} variants={project.music_variants||[]} current={plan.audio.find(a=>a.kind==='music')} busy={busy} onGenerate={generateMusic} onUse={applyVariant}/>}
-      voice={<VoiceoverGenerator current={currentVoice} mediaUrl={currentVoice&&media[currentVoice.id]?.media_url} previousText={project.last_voice?.text} draftRef={voiceDraft} busy={busy} onGenerate={generateVoice}/>}
+      voice={<VoiceoverGenerator current={currentVoice} mediaUrl={currentVoice&&media[currentVoice.id]?.media_url} previousText={project.last_voice?.text}
+       draftRef={voiceDraft} busy={busy} active={audioTab==='voice'} provider={voiceProvider} onProvider={setVoiceProvider}
+       reference={voiceReference} onReference={setVoiceReference} generatingLocal={voiceRequest==='voxcpm'}
+       error={voiceError} onClearError={()=>setVoiceError('')} onGenerate={generateVoice}
+       takes={<VoiceTakes projectId={projectId} currentMediaId={currentVoice?.media_id??null} refreshKey={(currentVoice?.media_id||'')+'|'+(voiceRequest||'')} busy={busy||!!voiceRequest} onUse={restoreTake}/>}/>}
       onDuck={v=>update(p=>({...p,duck:v}))} plan={plan} media={media} setMedia={setMedia} total={total} playhead={playhead} selected={selectedAudio} onSelect={setSelectedAudio}
       onAdd={item=>{update(p=>({...p,audio:[...p.audio,item],audio_lanes:Math.min(MAX_LANES,Math.max(laneCount(p),laneOf(item)+1))}));setSelectedAudio(item.id)}}
       onChange={changeAudio} onRemove={id=>update(p=>({...p,audio:p.audio.filter(a=>a.id!==id)}))} onNormalize={v=>update(p=>({...p,normalize:v}))} toast={toast}/>}
      {tab==='subtitles'&&<SubtitlesPanel motionWords={captionWords} backdrop={plan.clips[0]?media[plan.clips[0].id]?.thumbnail_url:null} starts={starts} playhead={playhead} onSeek={t=>player.current?.seek(t)} plan={plan} media={media} templates={templates} style={style} needWords={needWords} needVoice={needVoice} voiceWords={project.voice_words||{}} onSource={v=>{setShowResult(false);update(p=>({...p,caption_source:v}))}} onVoiceEdit={(id,words)=>update(p=>{const edits={...(p.voice_edits||{})};if(words)edits[id]=words;else delete edits[id];return {...p,voice_edits:edits}})} wordsFor={wordsFor} recognizing={!!activeWords} wordsJob={wordsJob} busy={busy} onRecognize={recognize} onLanguage={v=>update(p=>({...p,language:v}))} onEdit={(id,words)=>update(p=>{const edits={...p.caption_edits};if(words)edits[id]=words;else delete edits[id];return {...p,caption_edits:edits}})}/>}
-     {tab==='format'&&<FormatPanel plan={plan} onChange={patch=>{if(patch.format&&patch.format!==plan.format)setShowResult(false);update(p=>({...p,...patch}))}}/>}
     </div>
    </div>
   </div>
@@ -741,7 +785,7 @@ const Player=React.forwardRef<PlayerHandle,{plan:Plan;media:Record<string,MediaI
    <Button size="icon" aria-label={playing?tr("Пауза"):tr("Смотреть")} onClick={toggle} disabled={!clip}>{warming?<Loader2 size={16} className="spin"/>:playing?<Pause size={16}/>:<Play size={16}/>}</Button>
    <input type="range" aria-label={tr("Позиция")} min={0} max={Math.max(total,.1)} step={.05} value={Math.min(now,total)} onChange={e=>seek(+e.target.value)}/>
    <span className="montage-time">{time(now)} / {time(total)}</span>
-   <Select className="montage-rate" aria-label={tr("Скорость просмотра")} value={rate} onChange={e=>setRate(+e.target.value)}>{[.5,1,1.5,2].map(v=><option key={v} value={v}>{String(v).replace('.',',')}×</option>)}</Select>
+   <Select className="montage-rate" aria-label={String(rate).replace('.',',')+'× · '+tr("Скорость просмотра")} value={rate} onChange={e=>setRate(+e.target.value)}>{[.5,1,1.5,2].map(v=><option key={v} value={v}>{String(v).replace('.',',')}×</option>)}</Select>
   </div>
  </div>;
 });
@@ -999,13 +1043,15 @@ function SubtitlesPanel({plan,media,templates,style,needWords,needVoice,voiceWor
  const captioned=plan.clips.filter(c=>c.captions);
  const voices=plan.audio.filter(a=>a.kind==='voice');
  const fromVoice=plan.caption_source==='voice'&&voices.length>0;
+ // VoxCPM2 returns no word timings: its caption words always come from Whisper.
+ const local=voices.some(v=>isLocalVoice(v.label));
  const per=s.template==='single'?1:s.words;
  const silent=plan.clips.length>0&&plan.clips.every(c=>c.muted||c.volume===0||media[c.id]?.has_audio===false);
  return <>
   <h2>{tr("Субтитры")}</h2>
   <Toggle label={tr("Добавить субтитры в видео")} description={tr("Текст распознаётся из речи прямо на этом компьютере (Whisper), без отправки в интернет.")} checked={s.enabled} onChange={v=>style({enabled:v})}/>
-   {s.enabled&&voices.length>0&&<Field label={tr("Источник субтитров")} hint={fromVoice?tr("Субтитры совпадают с текстом озвучки слово в слово и идут точно по голосу ElevenLabs."):tr("Текст распознаётся из речи в самих клипах.")}><Select value={fromVoice?'voice':'clips'} onChange={e=>onSource(e.target.value as 'clips'|'voice')}><option value="voice">{tr("AI-озвучка ElevenLabs")}</option><option value="clips">{tr("Речь в клипах (Whisper)")}</option></Select></Field>}
-   {s.enabled&&voices.length>0&&!fromVoice&&silent&&<div className="notice-box"><AlertCircle size={15}/><span>{tr("Звук у всех клипов выключен — речи в них не будет слышно. Выберите источник «AI-озвучка ElevenLabs», чтобы субтитры шли по голосу.")}</span></div>}
+   {s.enabled&&voices.length>0&&<Field label={tr("Источник субтитров")} hint={!fromVoice?tr("Текст распознаётся из речи в самих клипах."):voices.every(v=>voiceWords[v.media_id]!=null)?(local?tr("Слова локальной озвучки распознал Whisper. Проверьте текст ниже."):tr("Субтитры совпадают с текстом озвучки слово в слово и идут точно по голосу ElevenLabs.")):local?tr("У локальной озвучки нет разметки слов: Whisper распознает её на этом компьютере."):tr("Для этой озвучки нет разметки ElevenLabs — текст распознается Whisper при создании видео или по кнопке «Распознать речь».")}><Select value={fromVoice?'voice':'clips'} onChange={e=>onSource(e.target.value as 'clips'|'voice')}><option value="voice">{tr("AI-озвучка")}</option><option value="clips">{tr("Речь в клипах (Whisper)")}</option></Select></Field>}
+   {s.enabled&&voices.length>0&&!fromVoice&&silent&&<div className="notice-box"><AlertCircle size={15}/><span>{tr("Звук у всех клипов выключен — речи в них не будет слышно. Выберите источник «AI-озвучка», чтобы субтитры шли по голосу.")}</span></div>}
   {s.enabled&&<div className="segmented caption-mode" role="tablist" aria-label={tr("Вид субтитров")}>
    <button type="button" role="tab" aria-selected={s.mode!=='motion'} className={s.mode!=='motion'?'chosen':''} onClick={()=>style({mode:'classic'})}>{tr("Классические")}</button>
    <button type="button" role="tab" aria-selected={s.mode==='motion'} className={s.mode==='motion'?'chosen':''} onClick={()=>style({mode:'motion',motion:{...DEFAULT_MOTION,...(s.motion||{})}})}><Sparkles size={13}/>Motion 3D</button>
@@ -1033,10 +1079,11 @@ function SubtitlesPanel({plan,media,templates,style,needWords,needVoice,voiceWor
    {!fromVoice&&<div className="form-grid"><Field label={tr("Язык речи")}><Select value={plan.language} onChange={e=>onLanguage(e.target.value)}><option value="auto">{tr("Определить автоматически")}</option><option value="ru">{tr("Русский")}</option><option value="en">English</option></Select></Field></div>}
    {fromVoice&&<div className="caption-clips">{voices.map(v=>{const original=voiceWords[v.media_id];const edited=!!plan.voice_edits?.[v.media_id];const words=plan.voice_edits?.[v.media_id]??original;const inside=(words||[]).filter(w=>w.start>=v.offset-.025&&w.start<v.offset+v.duration);return <details key={v.id} className="caption-word-editor" open={voices.length===1||undefined}>
     <summary>{trackLabel(v)} <small>{words==null?tr("текст ещё не получен"):tr("{0} слов{1}",[inside.length,edited?tr(" · исправлено"):''])}</small></summary>
-    {words==null&&<p className="muted small-text">{tr("Для этой озвучки нет разметки ElevenLabs — текст распознается Whisper при создании видео или по кнопке «Распознать речь».")}</p>}
+    {words==null&&!isLocalVoice(v.label)&&<p className="muted small-text">{tr("Для этой озвучки нет разметки ElevenLabs — текст распознается Whisper при создании видео или по кнопке «Распознать речь».")}</p>}
     {inside.length>0&&<><PhraseEditor words={words!} inside={inside} base={v.at-v.offset} per={per} playhead={playhead} onSeek={onSeek} onChange={w=>onVoiceEdit(v.media_id,w)}/>
      {edited&&<Button size="sm" onClick={()=>onVoiceEdit(v.media_id,null)}>{tr("Вернуть текст озвучки")}</Button>}</>}
    </details>})}</div>}
+   {fromVoice&&recognizing&&<div className="montage-result"><strong><Loader2 size={14} className="spin"/> {wordsJob?.stage||tr("Распознаю речь…")}</strong><div className="progress"><i style={{width:Math.max(4,wordsJob?.progress||0)+'%'}}/></div></div>}
    {fromVoice&&needVoice&&!recognizing&&<Button disabled={busy} onClick={onRecognize}><Subtitles size={15}/>{tr("Распознать речь")}</Button>}
    {!fromVoice&&<>{recognizing?<div className="montage-result"><strong><Loader2 size={14} className="spin"/> {wordsJob?.stage||tr("Распознаю речь…")}</strong><div className="progress"><i style={{width:Math.max(4,wordsJob?.progress||0)+'%'}}/></div></div>
     :needWords.length?<div className="notice-box"><span>{tr("Текст ещё не распознан для")} {needWords.length} {needWords.length===1?tr("клипа"):tr("клипов")}{tr(". Распознайте сейчас, чтобы проверить и исправить слова, — или это произойдёт автоматически при создании видео.")}</span></div>:null}
@@ -1053,29 +1100,38 @@ function SubtitlesPanel({plan,media,templates,style,needWords,needVoice,voiceWor
 
 /* ------------------------------------------------------------ format */
 
-function FormatPanel({plan,onChange}:{plan:Plan;onChange:(p:Partial<Plan>)=>void}){
- const heading=React.useId();
+/** One option of a toolbar select: the trigger shows the short text, the open list the full name and a hint. */
+function ToolOption({short,full,detail,icon:Icon}:{short:string;full?:string;detail?:string;icon?:React.ComponentType<{size?:number;'aria-hidden'?:boolean}>}){
+ return <span className="tool-opt">{Icon&&<Icon size={15} aria-hidden/>}<span className="tool-text"><span className="tool-short">{short}</span>{full&&<span className="tool-full">{full}</span>}{detail&&<small>{detail}</small>}</span></span>;
+}
+
+/* Format, fit, frame rate and quality: a row above the preview, like the player row below it. */
+function PreviewToolbar({plan,onChange}:{plan:Plan;onChange:(p:Partial<Plan>)=>void}){
  const labels=FORMAT_LABEL();
  const formats=[
-  {id:'9:16', Icon:Smartphone, title:labels['9:16'], detail:'1080×1920 · Reels, Shorts, TikTok'},
-  {id:'16:9', Icon:Monitor, title:tr("Горизонтальное Full HD"), detail:tr("1920×1080 · YouTube, презентации")},
-  {id:'1:1', Icon:Square, title:labels['1:1'], detail:VIDEO_SIZES['1:1'].join('×')},
-  {id:'4:5', Icon:RectangleVertical, title:labels['4:5'], detail:VIDEO_SIZES['4:5'].join('×')},
+  {id:'9:16',icon:Smartphone,detail:'1080×1920 · Reels, Shorts, TikTok'},
+  {id:'16:9',icon:Monitor,detail:tr("1920×1080 · YouTube, презентации")},
+  {id:'1:1',icon:Square,detail:VIDEO_SIZES['1:1'].join('×')},
+  {id:'4:5',icon:RectangleVertical,detail:VIDEO_SIZES['4:5'].join('×')},
  ] as const;
- return <>
-  <h2 id={heading}>{tr("Формат видео")}</h2>
-  <div className="format-cards" role="group" aria-labelledby={heading}>
-   {formats.map(({id,Icon,title,detail})=><button key={id} type="button" aria-pressed={plan.format===id} className={plan.format===id?'chosen':''} onClick={()=>onChange({format:id})}>
-    <Icon size={26} strokeWidth={1.4} aria-hidden="true"/><strong>{title}</strong><small>{detail}</small>{plan.format===id&&<Check size={15} aria-hidden="true"/>}
-   </button>)}
-  </div>
-  <h3 className="montage-subhead">{tr("Если форма клипа другая")}</h3>
-  <div className="crop-options">{[['blur',tr("Размытый фон"),tr("Клип целиком, по краям — его размытая копия. Подходит почти всегда.")],['fill',tr("Заполнить кадр"),tr("Клип увеличивается и обрезается по краям, без полос.")],['fit',tr("Целиком с полями"),tr("Клип целиком, по краям чёрные полосы.")]].map(([id,label,desc])=><button key={id} className={plan.fit===id?'chosen':''} onClick={()=>onChange({fit:id as Plan['fit']})}><span className="radio-dot"/><div><strong>{label}</strong><small>{desc}</small></div>{plan.fit===id&&<Check size={16}/>}</button>)}</div>
-  <div className="form-grid">
-   <Field label={tr("Плавность")}><Select value={plan.fps} onChange={e=>onChange({fps:+e.target.value as 30|60})}><option value={30}>{tr("30 кадров/с — стандарт")}</option><option value={60}>{tr("60 кадров/с — очень плавно")}</option></Select></Field>
-   <Field label={tr("Качество")}><Select value={plan.quality} onChange={e=>onChange({quality:+e.target.value})}><option value={18}>{tr("Высокое (файл больше)")}</option><option value={20}>{tr("Стандартное")}</option><option value={23}>{tr("Компактное (файл меньше)")}</option></Select></Field>
-  </div>
- </>;
+ const fits=[['blur',tr("Размытый фон"),tr("Клип целиком, по краям — его размытая копия. Подходит почти всегда.")],['fill',tr("Заполнить кадр"),tr("Клип увеличивается и обрезается по краям, без полос.")],['fit',tr("Целиком с полями"),tr("Клип целиком, по краям чёрные полосы.")]] as const;
+ const rates=[[30,tr("30 кадров/с — стандарт")],[60,tr("60 кадров/с — очень плавно")]] as const;
+ const qualities=[[18,tr("Высокое"),tr("Высокое (файл больше)")],[20,tr("Стандартное"),tr("Стандартное")],[23,tr("Компактное"),tr("Компактное (файл меньше)")]] as const;
+ const fit=fits.find(([id])=>id===plan.fit)??fits[0],quality=qualities.find(([v])=>v===plan.quality)??qualities[1];
+ return <div className="montage-toolbar" role="group" aria-label={tr("Параметры видео")}>
+  <Select className="montage-tool tool-format" title={tr("Формат видео")} aria-label={plan.format+' · '+tr("Формат видео")} value={plan.format} onChange={e=>onChange({format:e.target.value as VideoAspect})}>
+   {formats.map(f=><option key={f.id} value={f.id}><ToolOption short={f.id} full={labels[f.id]} detail={f.detail} icon={f.icon}/></option>)}
+  </Select>
+  <Select className="montage-tool tool-fit" title={tr("Если форма клипа другая")+': '+fit[1]} aria-label={fit[1]+' · '+tr("Если форма клипа другая")} value={plan.fit} onChange={e=>onChange({fit:e.target.value as Plan['fit']})}>
+   {fits.map(([id,label,detail])=><option key={id} value={id}><ToolOption short={label} detail={detail}/></option>)}
+  </Select>
+  <Select className="montage-tool tool-fps" title={tr("Частота кадров")} aria-label={plan.fps+' fps · '+tr("Частота кадров")} value={plan.fps} onChange={e=>onChange({fps:+e.target.value as 30|60})}>
+   {rates.map(([v,full])=><option key={v} value={v}><ToolOption short={v+' fps'} full={full}/></option>)}
+  </Select>
+  <Select className="montage-tool tool-quality" title={tr("Качество")+': '+quality[1]} aria-label={quality[1]+' · '+tr("Качество")} value={plan.quality} onChange={e=>onChange({quality:+e.target.value})}>
+   {qualities.map(([v,short,full])=><option key={v} value={v}><ToolOption short={short} full={short===full?undefined:full} icon={Gauge}/></option>)}
+  </Select>
+ </div>;
 }
 
 /* ------------------------------------------------------------ timeline */
@@ -1280,6 +1336,10 @@ function MusicGenerator({total,job,variants,current,busy,onGenerate,onUse}:{tota
 /* ------------------------------------------------------------ AI voiceover */
 
 type VoiceBody={text:string;voice_id:string;voice_name:string;model_id:string;speed:number;stability:number;similarity:number;style:number;speaker_boost:boolean;fresh:boolean;consent:true};
+type VoiceProvider='elevenlabs'|'voxcpm';
+const PROVIDER_KEY='factory-voice-provider';
+type VoiceRequest={provider:'elevenlabs';body:VoiceBody}|{provider:'voxcpm';text:string;source:VoxCPMSource};
+type VoiceResult={media:MediaInfo&{id:string};label:string;words:Word[]|null};
 type Tuning={model:string;speed:number;stability:number;similarity:number;style:number;speaker_boost:boolean};
 const TUNING_DEFAULT:Tuning={model:'',speed:1,stability:.5,similarity:.75,style:0,speaker_boost:true};
 const TUNING_KEY='factory-voice-tuning';
@@ -1291,9 +1351,11 @@ const supportsTags=(model:string)=>/^eleven_v([3-9]|\d\d)/.test(model);
 const spokenText=(text:string)=>text.replace(/\[[^\[\]\n]{1,60}\]|<[^<>\n]{1,80}>/g,' ').replace(/\s+/g,' ').trim();
 const two=(n:number)=>n.toFixed(2).replace('.',',');
 const MAX_VOICE_TEXT_LENGTH=5000;
-function VoiceoverGenerator({current,mediaUrl,busy,previousText,draftRef,onGenerate}:{
+function VoiceoverGenerator({current,mediaUrl,busy,previousText,draftRef,active,provider,onProvider,reference,onReference,generatingLocal,error,onClearError,onGenerate,takes}:{
  current?:AudioItem;mediaUrl?:string|null;busy:boolean;previousText?:string;
- draftRef:React.RefObject<string|null>;onGenerate:(b:VoiceBody)=>Promise<boolean>;
+ draftRef:React.RefObject<string|null>;active:boolean;provider:VoiceProvider;onProvider:(value:VoiceProvider)=>void;
+ reference:VoiceReference|null;onReference:(value:VoiceReference|null)=>void;generatingLocal:boolean;
+ error:string;onClearError:()=>void;onGenerate:(request:VoiceRequest)=>Promise<boolean>;takes:React.ReactNode;
 }){
  const [config,setConfig]=useState<any>(null),[voiceId,setVoiceId]=useState(''),[consent,setConsent]=useState(true),[working,setWorking]=useState(false);
  const [draft,setDraft]=useState(()=>draftRef.current);
@@ -1313,10 +1375,16 @@ function VoiceoverGenerator({current,mediaUrl,busy,previousText,draftRef,onGener
  const connected=!!config?.elevenlabs_key_connected;
  const ready=connected&&!!chosen&&spoken.length>0&&text.trim().length<=MAX_VOICE_TEXT_LENGTH&&consent&&!busy&&!working;
  const tuned=JSON.stringify({...tuning,model:''})!==JSON.stringify(TUNING_DEFAULT);
- const generate=async()=>{if(!ready||!chosen)return;setWorking(true);try{await onGenerate({text:text.trim(),voice_id:chosen.id,voice_name:chosen.name,model_id:model,speed:tuning.speed,stability:tuning.stability,similarity:tuning.similarity,style:tuning.style,speaker_boost:tuning.speaker_boost,fresh:!!current,consent:true})}finally{setWorking(false)}};
+ const generate=async()=>{if(!ready||!chosen)return;setWorking(true);try{await onGenerate({provider:'elevenlabs',body:{text:text.trim(),voice_id:chosen.id,voice_name:chosen.name,model_id:model,speed:tuning.speed,stability:tuning.stability,similarity:tuning.similarity,style:tuning.style,speaker_boost:tuning.speaker_boost,fresh:!!current,consent:true}})}finally{setWorking(false)}};
  const insertTag=(tag:string)=>{const el=area.current;const at=el?el.selectionStart:text.length,to=el?el.selectionEnd:text.length;const before=text.slice(0,at),insert=(before&&!/\s$/.test(before)?' ':'')+`[${tag}] `;const next=(before+insert+text.slice(to)).slice(0,MAX_VOICE_TEXT_LENGTH);editText(next);requestAnimationFrame(()=>{if(!el)return;el.focus();const pos=Math.min(next.length,at+insert.length);el.setSelectionRange(pos,pos)})};
  return <section className="ai-music ai-voice">
-  <div className="ai-music-head"><Mic size={18}/><div><h2>{tr("AI-озвучка текста")}</h2><small>ElevenLabs · {modelOptions.find(m=>m.id===model)?.name||model}</small></div></div>
+  <div className="ai-music-head"><Mic size={18} aria-hidden="true"/><div><h2>{tr("AI-озвучка текста")}</h2>{provider==='elevenlabs'&&<small>ElevenLabs · {modelOptions.find(m=>m.id===model)?.name||model}</small>}</div></div>
+  <Field label={tr("Провайдер озвучки")}><Select value={provider} disabled={busy||working} onChange={e=>onProvider(e.target.value as VoiceProvider)}>
+   <option value="elevenlabs">ElevenLabs</option><option value="voxcpm">{tr("VoxCPM2 (локально)")}</option>
+  </Select></Field>
+  {provider==='voxcpm'?<VoxCPMVoice active={active} busy={busy} generating={generatingLocal} text={text} onText={editText}
+   reference={reference} onReference={onReference} onGenerate={(text,source)=>void onGenerate({provider:'voxcpm',text,source})}
+   error={error} onClearError={onClearError} hasVoice={!!current}/>:<>
   <p className="muted">{tr("ElevenLabs озвучит весь текст и добавит его на отдельную дорожку. Видео можно добавить позже.")}</p>
   {config&&!connected&&<div className="notice-box"><AlertCircle size={15}/><span>{tr("Ключ ElevenLabs не найден. Добавьте его в")} <a className="inline-link" href="/?settings=voice#settings">{tr("Настройки → Озвучка")}</a>.</span></div>}
   {config&&connected&&!voices.length&&<div className="notice-box"><AlertCircle size={15}/><span>{tr("Голосов пока нет. Добавьте Voice ID в")} <a className="inline-link" href="/?settings=voice#settings">{tr("Настройки → Озвучка")}</a>.</span></div>}
@@ -1349,5 +1417,7 @@ function VoiceoverGenerator({current,mediaUrl,busy,previousText,draftRef,onGener
   <Button variant="default" disabled={!ready} onClick={generate}>{working?<Loader2 size={15} className="spin"/>:<Mic size={15}/>}{working?tr("ElevenLabs озвучивает…"):current?tr("Новый дубль"):tr("Озвучить текст")}</Button>
   {mediaUrl&&<audio className="voice-preview" aria-label={tr("Озвучка")} controls preload="metadata" src={mediaUrl}/>}
   {current&&!working&&<p className="muted ai-music-meta">{tr("Каждый дубль звучит по-своему, даже с тем же текстом. Новый заменит текущую дорожку «{0}».",[current.label||''])}</p>}
+  </>}
+  {takes}
  </section>;
 }

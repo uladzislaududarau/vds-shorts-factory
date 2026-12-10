@@ -85,6 +85,9 @@ class Farm:
             elif job['kind']=='montage_words':
                 from backend.montage import recognise_project
                 recognise_project(job,self.ffmpeg,self.whisper)
+            elif job['kind']=='voxcpm_install':
+                from backend.voxcpm_engine import install
+                install(job)
             elif job['kind']=='export':
                 from backend.main import create_export
                 from backend.schemas import ExportBatch

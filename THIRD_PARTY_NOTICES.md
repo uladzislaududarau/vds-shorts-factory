@@ -32,6 +32,8 @@ Each is fetched from its publisher at a pinned version and checked against the p
 
 Whisper speech-recognition model weights are downloaded from Hugging Face on first use under their own licenses.
 
+The optional local VoxCPM2 voiceover is installed only when the user clicks **Install VoxCPM2**, into `data/voxcpm`. Its Python packages are pinned in `workers/voxcpm/requirements.lock` and fetched from PyPI. They include [MLX Audio](https://github.com/Blaizzy/mlx-audio) (MIT) and MLX (MIT). The model weights are [`mlx-community/VoxCPM2-4bit`](https://huggingface.co/mlx-community/VoxCPM2-4bit), a conversion of [OpenBMB VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0). They are fetched from Hugging Face at a pinned revision.
+
 ## Standalone macOS DMG
 
 The native package includes third-party programs and libraries as well as this application's MIT-licensed code. Their licenses are not replaced by the application license.

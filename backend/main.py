@@ -34,6 +34,8 @@ async def lifespan(app):
     farm.start()
     yield
     farm.stop()
+    from .voxcpm_engine import shutdown
+    shutdown()   # the local voice engine is a child of this server
 
 app = FastAPI(title='VDS Shorts Factory',version=APP_VERSION,lifespan=lifespan)
 
@@ -159,7 +161,8 @@ def doctor():
     for package in ('fastapi','mlx','mlx-whisper','faster-whisper','scenedetect','opencv-python','google-genai','Pillow','yt-dlp','yt-dlp-ejs','pycryptodomex'):
         try: result[package] = metadata.version(package)
         except metadata.PackageNotFoundError: result[package] = None
-    result.update({'python':sys.version.split()[0],'architecture':platform.machine(),'free_mb':shutil.disk_usage(DATA).free//1024**2,
+    from .feedback import app_version, platform_line
+    result.update({'app_version':app_version(),'system':platform_line(),'python':sys.version.split()[0],'architecture':platform.machine(),'free_mb':shutil.disk_usage(DATA).free//1024**2,
                    'paths':{'sources':str(DATA/'sources'),'renders':str(DATA/'renders'),'exports':str(DATA/'exports')},
                    'subtitle_engine':'Pillow RGBA + FFmpeg overlay (Cyrillic font support)',
                    'limits':['Smart crop follows largest visible face; no speaker diarization or object detector.',
@@ -518,6 +521,7 @@ def jobs():
         if job['kind'] in ('montage','montage_words','montage_music'):
             prefix={'montage':'Монтаж · ','montage_words':'Распознавание речи · ','montage_music':'AI-музыка ElevenLabs · '}[job['kind']]
             job['source_name']=prefix+json.loads(job['payload']).get('title','')
+        if job['kind']=='voxcpm_install':job['source_name']='VoxCPM2'
         if job['kind']=='download' and not job['source_name']:
             job['source_name']='YouTube · '+json.loads(job['payload']).get('url','')
         job['logs']=json.loads(job['logs'])
@@ -761,8 +765,14 @@ def _clear_cache():
 
 from .montage import router as montage_router
 app.include_router(montage_router)
+from .voxcpm_voice import router as voxcpm_voice_router
+app.include_router(voxcpm_voice_router)
+from .voice_takes import router as voice_takes_router
+app.include_router(voice_takes_router)
 from .motion import router as motion_router
 app.include_router(motion_router)
+from .feedback import router as feedback_router
+app.include_router(feedback_router)
 
 dist=CODE_ROOT/'frontend/dist'
 if dist.exists():

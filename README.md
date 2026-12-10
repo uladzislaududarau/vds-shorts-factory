@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><b>Your local short-video studio.</b> Turn long videos into Shorts, Reels and TikToks with highlight selection, 9:16 framing, captions, editing and AI music. Run the studio on your own computer.</p>
+<p align="center"><b>Your local short-video studio.</b> Turn long videos into Shorts, Reels and TikToks with highlight selection, 9:16 framing, captions, editing, AI music and voiceover. Run the studio on your own computer.</p>
 
 ## Installation
 
@@ -60,8 +60,13 @@ On Apple Silicon, MLX Whisper transcribes speech using the GPU. Other systems us
 - **Import:** YouTube URLs or MP4, MOV, MKV and WebM files.
 - **Highlight selection:** local processing or OpenAI / Gemini with your own key and explicit consent.
 - **Clip Studio:** 9:16 framing with face tracking, word-level captions and text corrections.
-- **Montage:** combine and trim videos, mix audio, use five caption presets and generate ElevenLabs music to match the edit.
+- **Montage:** combine and trim videos on a timeline with up to eight audio layers. Choose the format (9:16, 16:9, 1:1, 4:5), framing, frame rate and quality right above the preview, and generate ElevenLabs music to match the edit.
+- **Motion 3D captions:** 17 animated caption styles; the player preview matches the rendered MP4.
+- **Free voiceover in your own voice (VoxCPM2):** on Apple Silicon Macs with macOS 14 or later, the local VoxCPM2 model reads your script in a voice from a 3–30 second sample. No API key and no per-request fees; it is installed from the app (about 3 GB, once). Save up to 20 named voices in **My voices**.
+- **ElevenLabs voiceover:** Eleven v4, v3, Multilingual v2 or Flash with your own key, with voice tuning and captions built from the voiceover.
+- **Takes:** every voiceover of a montage, local or ElevenLabs, stays in its take history: listen, rename, download or put it back on the timeline.
 - **Publishing:** upload to YouTube on a schedule.
+- **Support:** ask a question, suggest an idea or report a bug from the app. Nothing is sent until you click Send.
 - **Interface languages:** English, Russian, Spanish, Portuguese, French, German, Italian, Turkish, Chinese, Japanese, Korean and Hindi.
 
 Read the [user guide](docs/USER_GUIDE.md), [montage guide](docs/MONTAGE.md), [Motion 3D captions](docs/MOTION_3D.md), [YouTube download guide](docs/YOUTUBE.md), [publishing guide](docs/YOUTUBE_PUBLISHING.md), [OpenAI and ElevenLabs setup](docs/AI_CONNECTIONS.md), [troubleshooting guide](docs/TROUBLESHOOTING.md) or [developer documentation](docs/TECHNICAL.md).

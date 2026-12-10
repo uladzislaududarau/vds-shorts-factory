@@ -254,7 +254,10 @@ def sign(app, identity):
     # Contents/Resources carries the runtime, not nested .app bundles.
     args = ['--force', '--options', 'runtime', '--sign', identity]
     if identity != '-': args += ['--timestamp']
-    codesign(*args, app)
+    with tempfile.NamedTemporaryFile(suffix='.plist') as desktop_entitlements:
+        desktop_entitlements.write(plistlib.dumps({'com.apple.security.device.audio-input': True}))
+        desktop_entitlements.flush()
+        codesign(*args, '--entitlements', desktop_entitlements.name, app)
     run('codesign', '--verify', '--deep', '--strict', app)
 
 def main():
@@ -269,7 +272,7 @@ def main():
     parser.add_argument('--check-headless', action='store_true', help='Check bundled inference and real media workflow before uploading')
     parser.add_argument('--check-native', action='store_true', help='Include the native startup screen and WebKit in bundle checks')
     parser.add_argument('--image-format', choices=('UDZO','ULMO'), default='ULMO')
-    parser.add_argument('--version', default='2.0.2')
+    parser.add_argument('--version', default='2.0.4')
     args = parser.parse_args()
     if sys.platform != 'darwin' or os.uname().machine != 'arm64':
         parser.error('This builder currently targets Apple Silicon on macOS.')
@@ -351,6 +354,7 @@ print(json.dumps(actual))
             'CFBundleShortVersionString': args.version, 'CFBundleVersion': args.version,
             'CFBundleIconFile': 'Factory', 'LSMinimumSystemVersion': minimum_version,
             'NSHighResolutionCapable': True, 'NSSupportsAutomaticTermination': False,
+            'NSMicrophoneUsageDescription': 'Record a voice sample for local VoxCPM2 narration in Montage.',
             'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True},
             'NSHumanReadableCopyright': '© 2026 VDS Shorts Factory by Uladzislau Dudarau'}
         (contents/'Info.plist').write_bytes(plistlib.dumps(info))
@@ -358,7 +362,7 @@ print(json.dumps(actual))
             minimum_macos=minimum_version,local_test=not bool(args.notary_profile),
             local_tools=bool(args.local_tools),packages=packages),indent=2)+'\n')
         run('xcrun', 'swiftc', '-O', '-target', 'arm64-apple-macosx13.0', '-framework', 'Cocoa',
-            '-framework', 'WebKit', '-framework', 'AVFoundation', HERE/'Desktop.swift', HERE/'PreviewVoice.swift',
+            '-framework', 'WebKit', '-framework', 'AVFoundation', HERE/'Desktop.swift', HERE/'PreviewVoice.swift', HERE/'WindowControls.swift',
             '-o', contents/'MacOS/ShortsFactory')
         # Do not package broken/absolute symlinks from the build machine.
         for p in app.rglob('*'):

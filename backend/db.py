@@ -67,6 +67,12 @@ def init():
         CREATE TABLE IF NOT EXISTS montage_media(id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL,
             path TEXT NOT NULL, sha256 TEXT UNIQUE NOT NULL, duration REAL NOT NULL, width INTEGER DEFAULT 0,
             height INTEGER DEFAULT 0, has_audio INTEGER DEFAULT 0, thumbnail TEXT, created_at REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS voxcpm_voices(id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL,
+            duration REAL NOT NULL, consent_at REAL NOT NULL, created_at REAL NOT NULL, used_at REAL);
+        CREATE TABLE IF NOT EXISTS voice_takes(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, media_id TEXT NOT NULL,
+            provider TEXT NOT NULL, label TEXT NOT NULL, name TEXT, text TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
+            UNIQUE(project_id, media_id));
+        CREATE INDEX IF NOT EXISTS voice_takes_project ON voice_takes(project_id, created_at);
         CREATE INDEX IF NOT EXISTS publications_schedule ON publications(channel_id,publish_at);
         CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status,kind,created_at);
         CREATE INDEX IF NOT EXISTS clips_source ON clips(source_id);

@@ -36,6 +36,7 @@ export function Select({value,onChange,disabled,children,className,id,style,...r
  const [open,setOpen]=React.useState(false),[active,setActive]=React.useState(0),[box,setBox]=React.useState<{left:number;top?:number;bottom?:number;width:number;maxHeight:number}|null>(null);
  const trigger=React.useRef<HTMLButtonElement>(null),list=React.useRef<HTMLDivElement>(null),typed=React.useRef({text:'',at:0});
  const listId=React.useMemo(()=>'select-list-'+(++uid),[]);
+ const triggerId=id??listId+'-trigger';
  const place=React.useCallback(()=>{
   const r=trigger.current?.getBoundingClientRect();if(!r)return;
   const below=innerHeight-r.bottom-12,above=r.top-12,want=Math.min(320,options.length*38+12);
@@ -70,12 +71,12 @@ export function Select({value,onChange,disabled,children,className,id,style,...r
  const onTriggerKey=(e:React.KeyboardEvent)=>{if(['ArrowDown','ArrowUp','Enter',' '].includes(e.key)){e.preventDefault();show()}};
  const host=open&&box?(trigger.current?.closest('dialog[open]')??document.body):null;
  return <>
-  <button {...rest} id={id} ref={trigger} type="button" style={style} className={'select'+(className?' '+className:'')} disabled={disabled}
+  <button {...rest} id={triggerId} ref={trigger} type="button" style={style} className={'select'+(className?' '+className:'')} disabled={disabled}
    aria-haspopup="listbox" aria-expanded={open} aria-controls={open?listId:undefined}
    onClick={()=>open?close():show()} onKeyDown={onTriggerKey}>
    <span className="select-value">{current?.label}</span><ChevronDown size={15} className="select-chevron" aria-hidden="true"/>
   </button>
-  {host&&createPortal(<div ref={list} id={listId} role="listbox" tabIndex={-1} className={'select-popover'+(box!.bottom!==undefined?' up':'')}
+  {host&&createPortal(<div ref={list} id={listId} role="listbox" aria-labelledby={triggerId} tabIndex={-1} className={'select-popover'+(box!.bottom!==undefined?' up':'')}
    aria-activedescendant={`${listId}-${active}`} onKeyDown={onListKey}
    style={{left:box!.left,top:box!.top,bottom:box!.bottom,minWidth:box!.width,maxHeight:box!.maxHeight}}>
    {options.map((o,i)=><div key={o.value+i} id={`${listId}-${i}`} data-index={i} role="option" aria-selected={o.value===current?.value} aria-disabled={o.disabled||undefined}

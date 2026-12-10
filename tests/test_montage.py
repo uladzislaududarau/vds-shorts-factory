@@ -315,6 +315,8 @@ def test_ai_voiceover_becomes_media_and_ducks_music_in_render(client, media, mon
         assert model_id == 'eleven_v3' and nonce
         assert tuning == {'stability': .3, 'similarity_boost': .75, 'style': .2, 'use_speaker_boost': True, 'speed': 1.15}
         assert voice['label'] == 'Backup' and voice['media']['kind'] == 'audio' and abs(voice['media']['duration'] - 2) < .1
+        takes = client.get(project_url + '/voice/takes').json()['takes']
+        assert takes[0]['id'] == voice['take_id'] and takes[0]['provider'] == 'elevenlabs' and takes[0]['label'] == 'Backup'
         assert client.get(project_url).json()['revision'] == project['revision']
         audio_only = {'audio': [{'id': 'voice', 'kind': 'voice', 'media_id': voice['media']['id'],
                                  'duration': voice['media']['duration']}]}

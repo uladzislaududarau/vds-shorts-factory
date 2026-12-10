@@ -10,6 +10,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     var log: FileHandle?
     var timer: Timer?
     var quitting = false
+    var windowControls: WindowControls?
     var crashed: [Date] = []
     var downloads: [WKDownload] = []
     var splash: NSView?
@@ -36,7 +37,13 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         let voice = PreviewVoice(home: home, port: port)
         previewVoice = voice
         config.userContentController.addScriptMessageHandler(voice, contentWorld: .page, name: PreviewVoice.messageName)
-        web = WKWebView(frame: .zero, configuration: config)
+        let controls = WindowControls(port: port)
+        windowControls = controls
+        config.userContentController.add(controls, contentWorld: .page, name: WindowControls.messageName)
+        config.userContentController.addUserScript(WindowControls.userScript)
+        let frameless = FramelessWebView(frame: .zero, configuration: config)
+        controls.web = frameless
+        web = frameless
         purgeCacheAfterUpdate()
         web.underPageBackgroundColor = NSColor(calibratedWhite: 0.055, alpha: 1)
         web.navigationDelegate = self
@@ -45,6 +52,8 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1380, height: 900),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "VDS Shorts Factory"
+        WindowControls.frameless(window)
+        controls.window = window
         window.minSize = NSSize(width: 900, height: 640)
         let canvas = NSView(frame: NSRect(x: 0, y: 0, width: 1380, height: 900))
         web.frame = canvas.bounds
@@ -137,6 +146,16 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         view.addItem(withTitle: "Start Local Server", action: #selector(restart), keyEquivalent: "")
         view.addItem(withTitle: "Show Application Data", action: #selector(showData), keyEquivalent: "")
         view.addItem(withTitle: "Third-party Licenses", action: #selector(showLicenses), keyEquivalent: "")
+        // The title bar buttons are drawn by the page; the Window menu keeps ⌘M, ⌘W and full screen.
+        let windowItem = NSMenuItem(); menu.addItem(windowItem)
+        let windowMenu = NSMenu(title: "Window"); windowItem.submenu = windowMenu
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        let full = windowMenu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        full.keyEquivalentModifierMask = [.command, .control]
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = menu
     }
     @objc func about() { NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: "© 2026 VDS Shorts Factory by Uladzislau Dudarau\n\nFFmpeg/FFprobe: GPLv3 or later.\nOpenCV media libraries: LGPLv2.1 or later.\nCorresponding sources and license texts:\nView → Third-party Licenses")]) }
@@ -280,6 +299,12 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         let panel = NSOpenPanel(); panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories; panel.canChooseFiles = true
         panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+    }
+    // Montage records a voice sample for local VoxCPM2: only Factory's own page may use the microphone, never the camera.
+    // macOS still asks the user once (NSMicrophoneUsageDescription); recording is unavailable if they decline.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let own = frame.isMainFrame && origin.protocol == "http" && origin.host == "127.0.0.1" && origin.port == port
+        decisionHandler(own && type == .microphone ? .grant : .deny)
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert(); alert.messageText = message; alert.beginSheetModal(for: window) { _ in completionHandler() }
