@@ -2,6 +2,7 @@ import io
 import json
 import math
 import struct
+import sys
 import wave
 
 import httpx
@@ -265,7 +266,7 @@ def test_voxcpm_unsupported_platform_keeps_elevenlabs(client, monkeypatch, engin
 
 
 FAKE_SERVICE = '''
-import json, os, sys
+import json, os, socketserver, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 assert os.environ["GOLOS_PRELOAD"] == "1" and os.environ["HF_HUB_OFFLINE"] == "1"
 assert int(os.environ["GOLOS_PARENT_PID"]) == os.getppid()
@@ -274,10 +275,17 @@ class Status(BaseHTTPRequestHandler):
         body = json.dumps({"engine": "VoxCPM2", "available": True, "loaded": False, "loading": True, "error": None}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
     def log_message(self, *args): pass
-HTTPServer(("127.0.0.1", int(os.environ["GOLOS_PORT"])), Status).serve_forever()
+class Server(HTTPServer):
+    def server_bind(self):  # skips the reverse DNS lookup that stalls on CI Macs
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+Server(("127.0.0.1", int(os.environ["GOLOS_PORT"])), Status).serve_forever()
 '''
 
 
+# VoxCPM2 runs on Apple Silicon Macs only; on Windows the venv's python.exe is a launcher with the real
+# interpreter as its child, so the service's parent-PID check cannot hold there.
+@pytest.mark.skipif(sys.platform == 'win32', reason='the managed VoxCPM2 service runs on macOS only')
 def test_voxcpm_service_starts_reports_loading_and_stops(client, engine_home, monkeypatch, tmp_path):
     import socket
     import sys
