@@ -26,7 +26,8 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     // A new key for every launch (backend/session.py). The server gets it; the window loads a page from the port, and
     // allows the microphone and native preview, only after the server there proves it holds the same key.
     let sessionKey: [UInt8] = (0..<32).map { _ in UInt8.random(in: 0...255) }
-    var trusted = false { didSet { previewVoice?.trusted = trusted } }
+    var trusted = false { didSet { previewVoice?.trusted = trusted; guardPort() } }
+    var portBlock: WKContentRuleList?
     lazy var checks = URLSession(configuration: .ephemeral)   // no cookies: the proof request carries no session
     enum ServerCheck { case verified, unreachable, foreign }
 
@@ -51,6 +52,12 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         let frameless = FramelessWebView(frame: .zero, configuration: config)
         controls.web = frameless
         web = frameless
+        // While the port is unverified, for example after the server stopped, the open page cannot reach it: another
+        // program may be answering there and would get the page's requests and session cookie.
+        let rule = #"[{"trigger":{"url-filter":"^http://127\\.0\\.0\\.1:\#(port)/"},"action":{"type":"block"}}]"#
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "unverified-port", encodedContentRuleList: rule) { [weak self] list, _ in
+            self?.portBlock = list; self?.guardPort()
+        }
         purgeCacheAfterUpdate()
         web.underPageBackgroundColor = NSColor(calibratedWhite: 0.055, alpha: 1)
         web.navigationDelegate = self
@@ -177,6 +184,10 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             case .unreachable: if self.child?.isRunning != true { self.restart() }
             }
         }
+    }
+    func guardPort() {
+        guard let block = portBlock, let content = web?.configuration.userContentController else { return }
+        if trusted { content.remove(block) } else { content.add(block) }
     }
     func hex(_ bytes: some Sequence<UInt8>) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
     func sign(_ parts: String...) -> String {
