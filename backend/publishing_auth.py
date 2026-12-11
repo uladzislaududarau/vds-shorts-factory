@@ -12,6 +12,12 @@ import httpx
 from .config import ROOT, SERVER_PORT
 
 REDIRECT=f'http://127.0.0.1:{SERVER_PORT}/api/publishing/oauth/callback'
+# The address the instructions ask to register in Google. When another program holds 8765, the Mac app runs on the
+# next free port, and a Web client cannot return there: say what to do instead of Google's redirect_uri_mismatch.
+HOME_REDIRECT='http://127.0.0.1:8765/api/publishing/oauth/callback'
+PORT_BUSY=('Порт 8765 занят другой программой, поэтому студия сейчас работает на порту {0}. Google после входа возвращает только на 8765. '
+           'Закройте программу, которая заняла порт 8765, перезапустите VDS Shorts Factory и подключите канал снова. '
+           'Это нужно один раз: потом канал работает на любом порту.')
 SCOPE='https://www.googleapis.com/auth/youtube.force-ssl'
 LOCK=threading.RLock()
 FLOWS={}
@@ -35,7 +41,7 @@ def write(name,value):
         if os.path.exists(temporary): os.unlink(temporary)
 
 def save_client(value):
-    is_web='web' in value
+    is_web='web' in value;desktop='installed' in value   # a Desktop client may return to any local port
     value=value.get('web') or value.get('installed') or value
     if not isinstance(value,dict):raise ValueError('Нужен JSON OAuth-клиента Google')
     cid=value.get('client_id','');secret=value.get('client_secret','')
@@ -44,11 +50,11 @@ def save_client(value):
     if not isinstance(secret,str) or not 5<=len(secret)<=512 or any(c.isspace() for c in secret):
         raise ValueError('Некорректный OAuth Client Secret')
     redirects=value.get('redirect_uris')
-    if is_web and REDIRECT not in (redirects or []):
+    if is_web and REDIRECT not in (redirects or []) and HOME_REDIRECT not in (redirects or []):
         raise ValueError('Добавьте redirect URI '+REDIRECT+' в OAuth-клиент Google')
     with LOCK:
         previous=read('client.json')
-        write('client.json',{'client_id':cid,'client_secret':secret})
+        write('client.json',{'client_id':cid,'client_secret':secret,'desktop':desktop,'redirect_uris':redirects if is_web else None})
         if previous and previous['client_id']!=cid:
             private_path('token.json').unlink(missing_ok=True)
         FLOWS.clear()
@@ -63,6 +69,8 @@ def status():
 def connect():
     client=read('client.json')
     if not client: raise ValueError('Сначала добавьте OAuth Client JSON или Client ID/Secret в настройках публикации')
+    if not client.get('desktop') and REDIRECT not in (client.get('redirect_uris') or [HOME_REDIRECT]):
+        raise ValueError(PORT_BUSY.format(SERVER_PORT))
     state=secrets.token_urlsafe(32);verifier=secrets.token_urlsafe(48)
     challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
     with LOCK:

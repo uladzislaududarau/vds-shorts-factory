@@ -115,6 +115,19 @@ def test_oauth_scope_and_redirect_validation(setup,monkeypatch):
         with pytest.raises(ValueError,match='разрешение'):auth.callback(state,'code')
     with pytest.raises(ValueError):auth.callback('forged','code')
 
+def test_connecting_on_a_spare_port_explains_what_to_do(setup,monkeypatch):
+    # Another program holds 8765, so the Mac app runs on 8766: Google cannot return a Web client there.
+    monkeypatch.setattr(auth,'SERVER_PORT',8766)
+    monkeypatch.setattr(auth,'REDIRECT','http://127.0.0.1:8766/api/publishing/oauth/callback')
+    with pytest.raises(ValueError,match='Порт 8765 занят другой программой, поэтому студия сейчас работает на порту 8766'):auth.connect()
+    web={'client_id':'a.apps.googleusercontent.com','client_secret':'secret','redirect_uris':[auth.HOME_REDIRECT]}
+    auth.save_client({'web':web})   # registered for 8765: accepted, the button explains the port
+    with pytest.raises(ValueError,match='порту 8766'):auth.connect()
+    auth.save_client({'web':{**web,'redirect_uris':[auth.HOME_REDIRECT,auth.REDIRECT]}})
+    assert auth.REDIRECT in auth.connect()['url'].replace('%3A',':').replace('%2F','/')
+    auth.save_client({'installed':{'client_id':'d.apps.googleusercontent.com','client_secret':'secret'}})
+    assert 'accounts.google.com' in auth.connect()['url']   # a Desktop client returns to any local port
+
 def test_oauth_access_log_redacts_code():
     record=logging.LogRecord('uvicorn.access',20,'',0,'%s - "%s %s HTTP/%s" %d',('127.0.0.1','GET','/api/publishing/oauth/callback?code=PRIVATE_CODE&state=SECRET','1.1',303),None)
     auth.OAuthLogFilter().filter(record)

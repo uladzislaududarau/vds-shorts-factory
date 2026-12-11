@@ -1543,5 +1543,6 @@
  "Откройте VDS Shorts Factory ярлыком или из меню приложений: эта страница не подключена к студии.": "Apri VDS Shorts Factory con il collegamento o dal menu delle applicazioni: questa pagina non è collegata allo studio.",
  "Запрос слишком большой.": "La richiesta è troppo grande.",
  "Недостаточно места на диске для этой загрузки. Освободите место или загрузите меньше файлов за раз.": "Spazio su disco insufficiente per questo caricamento. Libera spazio o carica meno file alla volta.",
- "Укажите размер загрузки.": "Indica la dimensione del caricamento."
+ "Укажите размер загрузки.": "Indica la dimensione del caricamento.",
+ "Порт 8765 занят другой программой, поэтому студия сейчас работает на порту {0}. Google после входа возвращает только на 8765. Закройте программу, которая заняла порт 8765, перезапустите VDS Shorts Factory и подключите канал снова. Это нужно один раз: потом канал работает на любом порту.": "La porta 8765 è occupata da un altro programma, quindi lo studio ora usa la porta {0}. Dopo l’accesso, Google torna solo alla 8765. Chiudi il programma che occupa la porta 8765, riavvia VDS Shorts Factory e collega di nuovo il canale. Serve una sola volta: dopo, il canale funziona su qualsiasi porta."
 }
