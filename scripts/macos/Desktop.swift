@@ -19,7 +19,28 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     var previewVoice: PreviewVoice?
     let env = ProcessInfo.processInfo.environment
     var home: URL { URL(fileURLWithPath: env["SHORTS_HOME"] ?? NSHomeDirectory()+"/Library/Application Support/VDS Shorts Factory") }
-    var port: Int { Int(env["SHORTS_PORT"] ?? "8765") ?? 8765 }
+    // 8765, or the next free port when another program (a dev server, for example) already listens there: the studio
+    // then works alongside it. Projects do not depend on the port.
+    lazy var port: Int = {
+        if let fixed = self.env["SHORTS_PORT"].flatMap({ Int($0) }) { return fixed }
+        return (8765...8784).first(where: FactoryApp.isFree) ?? 8765
+    }()
+    /// Whether the server could bind 127.0.0.1:port (scripts/macos/server.py binds the same way, with SO_REUSEADDR).
+    static func isFree(_ port: Int) -> Bool {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var reuse: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(UInt16(port).bigEndian)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
+        }
+    }
     var origin: String { "http://127.0.0.1:\(port)" }
     var stopFlag: URL { home.appendingPathComponent(".run/stop-requested") }
     var smoke: Bool { CommandLine.arguments.contains("--smoke-test") }
