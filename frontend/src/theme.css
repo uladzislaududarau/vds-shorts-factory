@@ -449,7 +449,7 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(3px);-webkit-ba
 .lang-option{border:0;background:var(--float);box-shadow:var(--sh-2);border-radius:12px;transition:box-shadow var(--t-hover),transform var(--t-micro) var(--ease)}
 .lang-option:hover{box-shadow:var(--sh-2h)}
 .lang-option:active{transform:scale(.98)}
-.lang-option.chosen{background:var(--inset);box-shadow:var(--sh-press),inset 0 0 0 2px var(--lime)}
+.lang-option.chosen{background:var(--inset);box-shadow:var(--sh-press),inset 0 0 0 1px var(--control)}
 .lang-option.chosen svg{color:var(--text)}
 .lang-option b{font-family:var(--font-mono);font-weight:500}
 @media(max-width:900px){.settings-layout{grid-template-columns:minmax(0,1fr)}.settings-nav{position:static;flex-direction:row;overflow-x:auto;scrollbar-width:none}.settings-nav::before{display:none}.settings-nav button[aria-current=page]{background:var(--float);box-shadow:var(--sh-2)}}
@@ -458,7 +458,7 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(3px);-webkit-ba
 .job-row{border-bottom:1px solid var(--line)}
 .job-type{color:var(--faint)}
 .library-selection{border-bottom:0;padding:12px 16px;border-radius:var(--r-card);background:var(--surface);box-shadow:var(--sh-1)}
-.clip-selected{outline:0;box-shadow:var(--sh-2),inset 0 0 0 2px var(--lime)!important}
+.clip-selected{outline:0;box-shadow:var(--sh-2),inset 0 0 0 1px var(--control)!important}
 .publication-row{padding:20px}
 .transcript-row{border-radius:10px}
 .transcript-row.speaking,.transcript-row:hover{background:var(--inset)}
@@ -505,7 +505,11 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(3px);-webkit-ba
 .montage-add-button{border:0;background:var(--float);box-shadow:var(--sh-2);border-radius:var(--r-card)}
 .montage-add-button:hover:not(:disabled){background:var(--float);box-shadow:var(--sh-2h);transform:translateY(-1px)}
 .montage-clip{border:0;background:var(--float);box-shadow:var(--sh-2);border-radius:12px;transition:box-shadow var(--t-hover)}
-.montage-clip.open{background:var(--surface);box-shadow:var(--sh-2),inset 0 0 0 2px var(--lime)}
+/* A selected row: a hairline and a short lime mark at its start, not a lime frame around the whole element. */
+.montage-clip.open{background:var(--surface);box-shadow:var(--sh-2),inset 0 0 0 1px var(--control)}
+.montage-clip.open>.montage-clip-row{position:relative}
+.montage-clip.open>.montage-clip-row::before{content:'';position:absolute;left:0;top:50%;width:3px;height:20px;margin-top:-10px;border-radius:0 3px 3px 0;background:var(--lime)}
+@media (forced-colors:active){:is(.montage-clip.open,.clip-selected,.lang-option.chosen,.template-card.chosen,.format-cards button.chosen,.motion-card.chosen){outline:2px solid Highlight;outline-offset:-2px}}
 .montage-index{font-family:var(--font-mono)}
 .montage-thumb{background:var(--inset);border-radius:8px}
 .trim-bar{background:var(--inset);box-shadow:var(--sh-in)}
@@ -513,7 +517,7 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(3px);-webkit-ba
 :is(.template-card,.format-cards button,.motion-card,.picker-row){border:0;background:var(--float);box-shadow:var(--sh-2);transition:box-shadow var(--t-hover) var(--ease),transform var(--t-micro) var(--ease),background-color var(--t-hover)}
 :is(.template-card,.format-cards button,.motion-card):hover{box-shadow:var(--sh-2h)}
 :is(.template-card,.format-cards button,.motion-card):active{transform:scale(.98)}
-:is(.template-card,.format-cards button,.motion-card).chosen{background:var(--inset);box-shadow:var(--sh-press),inset 0 0 0 2px var(--lime)}
+:is(.template-card,.format-cards button,.motion-card).chosen{background:var(--inset);box-shadow:var(--sh-press),inset 0 0 0 1px var(--control)}
 .motion-card-check{color:var(--lime-ink);background:var(--lime)}
 .motion-card strong svg{color:var(--accent-text)}
 .motion-color button,.motion-sfx button,.voice-tag{border:0;background:var(--float);box-shadow:var(--sh-2);color:var(--muted)}

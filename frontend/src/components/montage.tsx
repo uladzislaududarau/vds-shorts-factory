@@ -237,6 +237,18 @@ function MontageEditor({projectId,onClose,clips,sources,jobs,toast,onQueue}:{pro
   return()=>{alive=false;clearTimeout(id)};
  },[faceKey]);
  const motionCache=useRef<{key:string;spec:MotionSpec|null}>({key:'',spec:null});
+ // Backspace or Delete removes the selected clip or sound (the one whose tab is open), unless the user is typing.
+ const removeSelected=useRef<()=>boolean>(()=>false);
+ useEffect(()=>{
+  const key=(e:KeyboardEvent)=>{
+   if((e.key!=='Backspace'&&e.key!=='Delete')||e.metaKey||e.ctrlKey||e.altKey||e.defaultPrevented)return;
+   const target=e.target as HTMLElement|null;
+   if(target?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')||document.querySelector('dialog[open]'))return;
+   if(removeSelected.current())e.preventDefault();
+  };
+  document.addEventListener('keydown',key);
+  return()=>document.removeEventListener('keydown',key);
+ },[]);
  if(!plan||!project)return <><div className="page-title"><h1>{tr("Монтаж")}</h1></div><div className="skeleton block"/></>;
  const total=plan.clips.reduce((n,c)=>n+c.end-c.start,0);
  const currentVoice=plan.audio.find(a=>a.kind==='voice');
@@ -254,6 +266,11 @@ function MontageEditor({projectId,onClose,clips,sources,jobs,toast,onQueue}:{pro
  const reorder=(from:number,to:number)=>update(p=>{const list=[...p.clips];const [item]=list.splice(from,1);list.splice(to,0,item);return {...p,clips:list}});
  const removeClip=(id:string)=>update(p=>{const edits={...p.caption_edits};delete edits[id];return {...p,clips:p.clips.filter(c=>c.id!==id),caption_edits:edits}});
  const changeAudio=(id:string,patch:Partial<AudioItem>)=>update(p=>({...p,audio:p.audio.map(a=>a.id===id?{...a,...patch}:a)}));
+ removeSelected.current=()=>{
+  if(tab==='clips'&&selectedClip){removeClip(selectedClip.id);setSelected(null);return true}
+  if(tab==='audio'&&selectedAudio&&plan.audio.some(a=>a.id===selectedAudio)){update(p=>({...p,audio:p.audio.filter(a=>a.id!==selectedAudio)}));setSelectedAudio(null);return true}
+  return false;
+ };
  // Drag on the timeline: a busy target layer sends the track to the nearest free one (a new layer if needed).
  const moveAudio=(id:string,at:number,lane:number)=>update(p=>{
   const item=p.audio.find(a=>a.id===id);if(!item)return p;
@@ -1190,6 +1207,7 @@ function Timeline({plan,media,total,starts,playhead,selected,selectedAudio,onSee
   if(!surface||!e.isPrimary||e.button!==0)return;
   e.preventDefault();
   e.stopPropagation();
+  (e.currentTarget as HTMLElement).focus({preventScroll:true});   // the selected sound takes the keyboard (Backspace deletes it)
   audioCleanup.current?.();
   surface.setPointerCapture(e.pointerId);
   const x0=e.clientX,y0=e.clientY,w=width(),frozen=liveSpan;
@@ -1258,7 +1276,7 @@ function Timeline({plan,media,total,starts,playhead,selected,selectedAudio,onSee
    <div className="timeline-ruler" onClick={seekAt}>{ticks.map(t=><span key={t} style={{left:pct(t)}}>{time(t)}</span>)}</div>
    <div className="timeline-track">{plan.clips.map((c,n)=>{const info=media[c.id];const box=clipBox(n);const active=selected===c.id;return <div key={c.id} role="button" tabIndex={0} draggable={!trim}
      className={'track-block video'+(active?' selected':'')+(over===n&&drag!==null&&drag!==n?' drop':'')+(trim?.n===n?' trimming':'')} style={{left:pct(box.left),width:pct(box.width)}}
-     onClick={e=>{if(trim)return;onSelectClip(c.id);seekAt(e)}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelectClip(c.id)}}}
+     onClick={e=>{if(trim)return;e.currentTarget.focus({preventScroll:true});onSelectClip(c.id);seekAt(e)}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelectClip(c.id)}}}
      onDragStart={e=>{if(trim){e.preventDefault();return}setDrag(n)}} onDragOver={e=>{e.preventDefault();setOver(n)}} onDragEnd={()=>{setDrag(null);setOver(null)}} onDrop={e=>{e.preventDefault();if(drag!==null&&drag!==n)onReorder(drag,n);setDrag(null);setOver(null)}}
      title={`${info?.title||tr("Клип")} · ${seconds(c.end-c.start)}`}>
      {info?.thumbnail_url&&<img src={info.thumbnail_url} alt="" draggable={false}/>}<span>{n+1}. {info?.title||tr("Клип")}</span>
