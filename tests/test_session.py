@@ -61,6 +61,7 @@ def test_a_one_time_link_signs_the_browser_in(client):
     assert response.status_code == 303 and response.headers['location'] == '/'
     cookie = response.headers['set-cookie']
     assert cookie.startswith(session.COOKIE + '=') and 'HttpOnly' in cookie and 'SameSite=strict' in cookie
+    assert 'Path=/api;' in cookie   # pages, scripts and fonts never carry it
     assert browser.get('/api/sources').status_code == 200
 
     stranger = TestClient(main.app)   # the same link again, an expired one, or one made with another key

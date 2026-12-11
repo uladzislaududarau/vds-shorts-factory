@@ -299,4 +299,7 @@ def test_the_home_folder_itself_is_refused(shell, tmp_path):
     before = snapshot(profile)
     extra = {'USERPROFILE': str(profile)} if WINDOWS else {'HOME': str(profile)}
     assert run(shell, profile, make_source(tmp_path), **extra).returncode != 0
-    assert snapshot(profile) == before
+    after = snapshot(profile)
+    if WINDOWS:   # PowerShell itself caches its startup data in the profile's AppData
+        after = {name: value for name, value in after.items() if name.split(os.sep)[0] != 'AppData'}
+    assert after == before

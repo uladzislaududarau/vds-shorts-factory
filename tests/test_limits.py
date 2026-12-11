@@ -50,6 +50,7 @@ def test_uploads_reserve_disk_space_before_anything_is_written(client, monkeypat
     spool = tmp_path / 'spool'   # where Starlette would write the form's files
     spool.mkdir()
     monkeypatch.setattr(limits.tempfile, 'gettempdir', lambda: str(spool))
+    monkeypatch.setattr(limits, 'DATA', tmp_path)   # both copies on one disk (CI checks out to another drive on Windows)
     form = {'rights_status': 'owned', 'license': 'Authored test'}
     video = ('clip.mp4', b'\0' * (60 * MB), 'video/mp4')   # twice 60 MB does not fit into 600 − 512 MB
     response = client.post('/api/import/files', data=form, files={'files': video})

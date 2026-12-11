@@ -23,7 +23,8 @@ function Install-VdsShortsFactory {
   $FilesOnly = $env:VDS_FILES_ONLY                                     # проверка установщика: только файлы программы
 
   # Зафиксированные сборки и их SHA-256 (проверяются после скачивания).
-  $FfmpegUrl = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip'
+  $FfmpegUrl = @('https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip',
+                 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip')   # та же сборка на GitHub автора
   $FfmpegSha = '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba'
   $NodeUrl   = 'https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip'
   $NodeSha   = 'e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7'
@@ -35,10 +36,11 @@ function Install-VdsShortsFactory {
   function Info($text) { Write-Host "   $text" }
   function Fail($text) { Write-Host ''; Write-Host "Ошибка: $text" -ForegroundColor Red; throw 'VDS Shorts Factory: установка остановлена' }
 
-  function Download($url, $target, $sha) {
+  function Download($urls, $target, $sha) {
+    $urls = @($urls)                                                   # запасные адреса того же файла — по очереди
     for ($try = 1; $try -le 5; $try++) {
-      try { Invoke-WebRequest -Uri $url -OutFile $target -UseBasicParsing; break }
-      catch { if ($try -eq 5) { Fail "не удалось скачать $url. Проверьте интернет и запустите команду ещё раз." }; Start-Sleep 3 }
+      try { Invoke-WebRequest -Uri $urls[($try - 1) % $urls.Count] -OutFile $target -UseBasicParsing; break }
+      catch { if ($try -eq 5) { Fail "не удалось скачать $($urls[0]). Проверьте интернет и запустите команду ещё раз." }; Start-Sleep 3 }
     }
     if ($sha -and (Get-FileHash -Algorithm SHA256 -LiteralPath $target).Hash.ToLower() -ne $sha) {
       Remove-Item -LiteralPath $target -Force

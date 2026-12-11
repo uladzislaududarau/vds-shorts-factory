@@ -126,7 +126,8 @@ def proof(nonce: str) -> str:
 
 
 def set_cookie(response):
-    response.set_cookie(COOKIE, cookie_value(), max_age=COOKIE_AGE, path='/', httponly=True, samesite='strict')
+    # Only /api needs it: pages, scripts and fonts never carry it, so they cannot hand it to another program.
+    response.set_cookie(COOKIE, cookie_value(), max_age=COOKIE_AGE, path='/api', httponly=True, samesite='strict')
 
 
 def open_url(origin=None) -> str:
