@@ -1,9 +1,13 @@
+import os
+import secrets
 import sys
 from pathlib import Path
 import pytest
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+# The API requires the studio's session (backend/session.py); tests use their own key instead of .secrets/session.key.
+os.environ.setdefault('VDS_SESSION_KEY',secrets.token_hex(32))
 
 @pytest.fixture
 def isolated_db(tmp_path,monkeypatch):
@@ -18,7 +22,8 @@ def client(isolated_db,monkeypatch):
     from fastapi.testclient import TestClient
     monkeypatch.setattr(farm,'start',lambda:None)
     monkeypatch.setattr(farm,'stop',lambda:None)
-    with TestClient(app,headers={'X-Factory-Client':'local'}) as client:
+    from backend import session
+    with TestClient(app,headers=session.headers()) as client:
         yield client
 
 @pytest.fixture

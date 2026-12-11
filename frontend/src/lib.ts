@@ -6,6 +6,8 @@ export async function api<T=any>(path:string,options:RequestInit={}):Promise<T>{
  const response=await fetch('/api'+path,{...options,headers:{'X-Factory-Client':'local',...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...options.headers}});
  if(!response.ok){
   const error=await response.json().catch(()=>({detail:response.statusText}));
+  // No studio session (backend/session.py), e.g. an old tab or a bookmark in another browser: main.tsx explains.
+  if(response.status===401&&error.code==='session_required')window.dispatchEvent(new Event('factory-session-required'));
   const original=typeof error.detail==='string'?error.detail:JSON.stringify(error.detail);
   // The server speaks Russian; the message is translated here and the original kept for logic checks.
   throw Object.assign(new Error(translateServer(original)),{original});

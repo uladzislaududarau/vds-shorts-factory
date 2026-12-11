@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent,type RefObject} from 'react';
-import {AlertCircle,Check,CheckCircle2,Cpu,HardDriveDownload,Loader2,Mic,Pause,Pencil,Play,RefreshCw,RotateCcw,Save,Square,Trash2,Upload,X} from 'lucide-react';
+import {AlertCircle,Check,CheckCircle2,Cpu,HardDriveDownload,Link2,Loader2,Mic,Pause,Pencil,Play,RefreshCw,RotateCcw,Save,Square,Trash2,Upload,X} from 'lucide-react';
 import {tr} from '../i18n';
 import {api,post} from '../lib';
 import {Button} from './ui/button';
@@ -11,9 +11,11 @@ const MAX_TEXT=1000;
 const MAX_CAPTURE_MS=29_500;
 const WAVE_POINTS=96;
 type InstallJob={id:string;status:string;stage:string;progress:number;error:string|null;downloaded:number|null;total:number|null;speed:number|null};
+// studio: a Golos Studio the user runs separately; Factory sends it nothing until the user connects it.
 type EngineStatus={supported:boolean;installed:boolean;model_bytes:number;install:InstallJob|null;
- running:boolean;starting:boolean;available:boolean;loaded:boolean;loading:boolean;error:string|null};
-type EnginePhase='checking'|'unreachable'|'unsupported'|'install'|'installing'|'paused'|'install-failed'|'starting'|'loading'|'ready'|'idle'|'stopped'|'error'|'no-model';
+ running:boolean;starting:boolean;available:boolean;loaded:boolean;loading:boolean;error:string|null;
+ studio?:{port:number;found:boolean;connected:boolean}|null};
+type EnginePhase='checking'|'unreachable'|'unsupported'|'install'|'installing'|'paused'|'install-failed'|'starting'|'loading'|'ready'|'idle'|'stopped'|'error'|'no-model'|'studio';
 type Phase='idle'|'requesting'|'recording'|'preparing';
 type SampleWork={controller:AbortController;stop?:()=>void};
 export type VoiceReference={name:string;duration:number;wave:Blob;peaks:number[]};
@@ -85,9 +87,10 @@ const ACTIVE_JOB=['Queued','Running'];
 function enginePhase(status:EngineStatus|null,unreachable:boolean):EnginePhase{
  if(!status)return unreachable?'unreachable':'checking';
  const job=status.install;
- // A running service is usable whatever installed it (also a Golos Studio started by hand).
+ // A running service is usable whatever installed it (also a Golos Studio started by hand, once connected).
  if(status.running)return !status.available?'no-model':status.error?'error':status.loading?'loading':status.loaded?'ready':'idle';
  if(job&&ACTIVE_JOB.includes(job.status))return 'installing';
+ if(status.studio?.found&&!status.studio.connected)return 'studio';
  if(!status.supported)return 'unsupported';
  if(!status.installed)return job?.status==='Paused'?'paused':job&&['Failed','Cancelled'].includes(job.status)?'install-failed':'install';
  if(status.starting)return 'starting';
@@ -108,9 +111,9 @@ function downloadLine(job:InstallJob){
  return parts.join(' · ');
 }
 
-export function EngineCard({phase,status,busy,error,onInstall,onPause,onStart,onRefresh}:{
+export function EngineCard({phase,status,busy,error,onInstall,onPause,onStart,onRefresh,onConnect}:{
  phase:EnginePhase;status:EngineStatus|null;busy:boolean;error:string;
- onInstall:()=>void;onPause:()=>void;onStart:(restart:boolean)=>void;onRefresh:()=>void;
+ onInstall:()=>void;onPause:()=>void;onStart:(restart:boolean)=>void;onRefresh:()=>void;onConnect:()=>void;
 }){
  const job=status?.install;
  const working=['checking','installing','starting','loading'].includes(phase);
@@ -124,6 +127,7 @@ export function EngineCard({phase,status,busy,error,onInstall,onPause,onStart,on
   starting:tr("Запускаю локальный движок…"),loading:tr("Загружаю модель в память…"),
   ready:tr("VoxCPM2 готов к озвучке."),idle:tr("Локальный движок запущен"),
   stopped:tr("Движок выгружен из памяти"),error:tr("Ошибка локального движка"),'no-model':tr("Веса модели не найдены"),
+  studio:tr("Найдена отдельная Golos Studio"),
  }[phase];
  const text={
   checking:'',unreachable:tr("Сервер Factory не ответил. Обновите статус."),
@@ -136,12 +140,14 @@ export function EngineCard({phase,status,busy,error,onInstall,onPause,onStart,on
   ready:tr("Озвучка выполняется на этом Mac."),idle:tr("Модель загрузится в память при первой озвучке."),
   stopped:tr("Без озвучки движок освобождает память. Он запустится сам при следующей озвучке."),
   error:status?.error||'','no-model':tr("Голосовой сервис запущен, но не видит файлы модели."),
+  studio:tr("Она отвечает на порту {0}. Если вы запустили её сами, подключите: образец и текст будут уходить только в неё.",[status?.studio?.port??8787]),
  }[phase];
  const canInstall=!!status?.supported&&!status.installed;
  const action=phase==='install'||(phase==='no-model'&&canInstall)?<Button type="button" variant="default" size="sm" disabled={busy} onClick={onInstall}><HardDriveDownload size={14} aria-hidden="true"/>{tr("Установить VoxCPM2")}</Button>
   :phase==='installing'&&job?<Button type="button" size="sm" disabled={busy} onClick={onPause}><Pause size={14} aria-hidden="true"/>{tr("Приостановить")}</Button>
   :phase==='paused'?<Button type="button" variant="default" size="sm" disabled={busy} onClick={onInstall}><Play size={14} aria-hidden="true"/>{tr("Продолжить установку")}</Button>
   :phase==='install-failed'?<Button type="button" variant="default" size="sm" disabled={busy} onClick={onInstall}><RotateCcw size={14} aria-hidden="true"/>{tr("Повторить установку")}</Button>
+  :phase==='studio'?<Button type="button" variant="default" size="sm" disabled={busy} onClick={onConnect}><Link2 size={14} aria-hidden="true"/>{tr("Подключить")}</Button>
   :phase==='stopped'?<Button type="button" size="sm" disabled={busy} onClick={()=>onStart(false)}><Play size={14} aria-hidden="true"/>{tr("Запустить сейчас")}</Button>
   :phase==='error'?<Button type="button" size="sm" disabled={busy} onClick={()=>onStart(true)}><RotateCcw size={14} aria-hidden="true"/>{tr("Запустить снова")}</Button>
   :phase==='unreachable'||phase==='unsupported'?<Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onRefresh}><RefreshCw size={14} aria-hidden="true"/>{tr("Обновить статус")}</Button>
@@ -249,7 +255,8 @@ export function useEngine({active,generating=false,autoStart=false}:{active:bool
  const card=<EngineCard phase={phase} status={status} busy={busy||generating} error={error}
   onInstall={()=>void run(()=>post('/montage/voice/voxcpm/install'))}
   onPause={()=>{const job=status?.install;if(job)void run(()=>post(`/jobs/${job.id}/pause`))}}
-  onStart={restart=>void start(restart)} onRefresh={()=>setRevision(n=>n+1)}/>;
+  onStart={restart=>void start(restart)} onRefresh={()=>setRevision(n=>n+1)}
+  onConnect={()=>void run(()=>post('/montage/voice/voxcpm/studio').then(setStatus))}/>;
  return {status,phase,card};
 }
 

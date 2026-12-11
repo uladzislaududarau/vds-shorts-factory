@@ -2,12 +2,19 @@
 import hashlib
 import json
 import subprocess
+import sys
 import time
 from pathlib import Path
 import httpx
 
 ROOT=Path(__file__).resolve().parents[1]
-client=httpx.Client(base_url='http://127.0.0.1:8765/api',headers={'X-Factory-Client':'local'},timeout=120)
+def session_headers():
+    """The running studio's session (backend/session.py); a source checkout keeps its key in .secrets/session.key."""
+    if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
+    from backend.session import headers
+    return headers()
+
+client=httpx.Client(base_url='http://127.0.0.1:8765/api',headers=session_headers(),timeout=120)
 def request(method,path,**kw):
     r=client.request(method,path,**kw)
     if not r.is_success: raise RuntimeError(f'{r.status_code}: {r.text}')

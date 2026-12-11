@@ -1009,7 +1009,6 @@
  "Получение исходника": "Getting the source",
  "Полёт сквозь кольца из ваших слов, фраза прилетает из глубины": "A flight through rings made of your words, the phrase arrives from the depth",
  "Порог оценки": "Score threshold",
- "Порт {0} занят другой программой. Закройте её или задайте другой GOLOS_PORT.": "Port {0} is used by another program. Close it or set a different GOLOS_PORT.",
  "После загрузки расписание выполняет YouTube. Во время подготовки текстов и передачи файлов компьютер должен работать.": "After upload, YouTube runs the schedule. While texts are prepared and files are transferred, the computer must stay on.",
  "После проверки текста можно получить озвучку ElevenLabs. Обе генерации используют заданные лимиты.": "After checking the text you can get an ElevenLabs voice-over. Both generations use the set limits.",
  "После скачивания найти моменты": "Find moments after downloading",
@@ -1530,5 +1529,19 @@
  "Бесплатная программа с открытым исходным кодом.": "Free, open-source software.",
  "Параметры видео": "Video settings",
  "Высокое": "High",
- "Компактное": "Compact"
+ "Компактное": "Compact",
+ "Найдена отдельная Golos Studio": "Separate Golos Studio found",
+ "Она отвечает на порту {0}. Если вы запустили её сами, подключите: образец и текст будут уходить только в неё.": "It answers on port {0}. If you started it yourself, connect it: the sample and text will go only to it.",
+ "Подключить": "Connect",
+ "На порту {0} не найдена Golos Studio, запущенная вами.": "No Golos Studio started by you was found on port {0}.",
+ "Подключённая Golos Studio не отвечает. Запустите её; если она теперь в другой папке, подключите её снова.": "The connected Golos Studio is not responding. Start it; if it is now in another folder, connect it again.",
+ "Эта вкладка не подключена к студии": "This tab is not connected to the studio",
+ "Откройте VDS Shorts Factory ярлыком или из меню приложений: студия откроется в новой вкладке. Если вы уже сделали это, обновите страницу.": "Open VDS Shorts Factory with its shortcut or from the applications menu: the studio opens in a new tab. If you have already done so, reload this page.",
+ "Обновить страницу": "Reload page",
+ "YouTube-канал подключён": "YouTube channel connected",
+ "Вернитесь в окно VDS Shorts Factory. Эту вкладку можно закрыть.": "Go back to the VDS Shorts Factory window. You can close this tab.",
+ "Откройте VDS Shorts Factory ярлыком или из меню приложений: эта страница не подключена к студии.": "Open VDS Shorts Factory with its shortcut or from the applications menu: this page is not connected to the studio.",
+ "Запрос слишком большой.": "The request is too large.",
+ "Недостаточно места на диске для этой загрузки. Освободите место или загрузите меньше файлов за раз.": "Not enough disk space for this upload. Free up space or upload fewer files at a time.",
+ "Укажите размер загрузки.": "Specify the upload size."
 }

@@ -27,6 +27,8 @@ The installer downloads Python, FFmpeg and Node.js, creates a shortcut and opens
 
 **To update,** run the same installation command again. Your videos, projects and keys are preserved.
 
+The installer works only in its own folder: it installs into a new or empty folder (`SHORTS_FACTORY_HOME` on macOS/Linux, `$env:VDS_HOME` on Windows), updates its own installation, and leaves any other folder unchanged with an explanation. Update and uninstall never touch files that are not the studio's, including through links.
+
 <details>
 <summary><b>Uninstall</b></summary>
 

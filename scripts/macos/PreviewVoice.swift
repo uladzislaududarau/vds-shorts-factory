@@ -11,6 +11,7 @@ final class PreviewVoice: NSObject, WKScriptMessageHandlerWithReply {
     private var engine: AVAudioEngine?
     private var players = [String: AVAudioPlayerNode]()
     var foreground = true
+    var trusted = false   // set by Desktop.swift once the server on the port has proved itself
 
     init(home: URL, port: Int) {
         mediaDirectory = home.appendingPathComponent("data/montage/media", isDirectory: true).resolvingSymlinksInPath()
@@ -92,7 +93,8 @@ final class PreviewVoice: NSObject, WKScriptMessageHandlerWithReply {
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let origin = message.frameInfo.securityOrigin
         guard message.frameInfo.isMainFrame, origin.protocol == "http", origin.host == "127.0.0.1", origin.port == port,
-              let body = message.body as? [String: Any], let action = body["action"] as? String else {
+              let body = message.body as? [String: Any], let action = body["action"] as? String,
+              trusted || action == "stop" else {   // only the page of the verified server (Desktop.swift reload)
             replyHandler(nil, "Invalid preview request")
             return
         }

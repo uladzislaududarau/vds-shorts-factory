@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Exercise the actual bundle with isolated state and only its bundled tools."""
 import argparse
+import hashlib
+import hmac
 import json
 import os
+import secrets
 from pathlib import Path
 import socket
 import shutil
@@ -27,7 +30,8 @@ def main():
     with socket.socket() as reserved:
         reserved.bind(('127.0.0.1', 0)); port = reserved.getsockname()[1]
     env = {k:v for k,v in os.environ.items() if not k.startswith(('PYTHON', 'SHORTS_'))}
-    env.update(SHORTS_HOME=str(home), SHORTS_PORT=str(port),
+    session_key = secrets.token_hex(32)   # the bundled API requires the studio's session (backend/session.py)
+    env.update(SHORTS_HOME=str(home), SHORTS_PORT=str(port), VDS_SESSION_KEY=session_key,
         PATH=str(resources/'tools')+':/usr/bin:/bin:/usr/sbin:/sbin',
         PYTHONHOME=str(resources/'runtime'), PYTHONNOUSERSITE='1', PYTHONDONTWRITEBYTECODE='1',
         SSL_CERT_FILE=str(resources/'runtime/lib/python3.11/site-packages/certifi/cacert.pem'),
@@ -74,7 +78,10 @@ print('PASS: bundled Python, OpenCV, MLX Metal, Numba JIT, yt-dlp')
     origin=f'http://127.0.0.1:{port}'
     def request(path, payload=None, content_type='application/json', method=None):
         body=json.dumps(payload).encode() if isinstance(payload,dict) else payload
-        req=urllib.request.Request(origin+path,data=body,method=method,headers={'Content-Type':content_type,'X-Factory-Client':'local','Origin':origin})
+        issued=str(int(time.time()))
+        cookie='v1.'+issued+'.'+hmac.new(bytes.fromhex(session_key),('cookie|'+issued).encode(),hashlib.sha256).hexdigest()
+        req=urllib.request.Request(origin+path,data=body,method=method,headers={'Content-Type':content_type,'X-Factory-Client':'local',
+                                                                                'X-Factory-Session':cookie,'Origin':origin})
         with urllib.request.urlopen(req,timeout=30) as response:
             data=response.read()
             return json.loads(data) if 'application/json' in response.headers.get('Content-Type','') else data

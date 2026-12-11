@@ -21,6 +21,22 @@ SERVICE=f'{DOMAIN}/{LABEL}'
 PLIST=ROOT/'.run'/f'{LABEL}.plist'
 BOOT_LOG=Path('/private/tmp')/f'{LABEL}.bootstrap.log'
 
+def studio_link(origin=URL):
+    """A one-time link that opens the studio and signs this browser in to it (backend/session.py)."""
+    if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
+    from backend import session
+    return session.open_url(origin)
+
+def studio_headers():
+    if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
+    from backend import session
+    return session.headers()
+
+def print_link():
+    # For a developer's Vite server: launcher.py url --origin http://localhost:5173
+    origin=sys.argv[sys.argv.index('--origin')+1] if '--origin' in sys.argv[:-1] else URL
+    print(studio_link(origin))
+
 def service_info():
     result=subprocess.run(['launchctl','print',SERVICE],capture_output=True,text=True)
     return result.stdout if result.returncode==0 else None
@@ -111,7 +127,7 @@ def start():
     if healthy() and info is not None:
         record_service(info)
         print(URL)
-        if '--no-open' not in sys.argv: subprocess.run(['open',URL],check=False)
+        if '--no-open' not in sys.argv: subprocess.run(['open',studio_link()],check=False)
         return
     if not (ROOT/'frontend/dist/index.html').exists():
         subprocess.run(['npm','run','build'],cwd=ROOT/'frontend',check=True)
@@ -136,7 +152,7 @@ def start():
         if healthy():
             record_service(service_info())
             print('VDS Shorts Factory: '+URL)
-            if '--no-open' not in sys.argv: subprocess.run(['open',URL],check=False)
+            if '--no-open' not in sys.argv: subprocess.run(['open',studio_link()],check=False)
             return
         time.sleep(.5)
     raise SystemExit('Startup failed. Read '+str(ROOT/'.run/server.log')+' and '+str(BOOT_LOG))
@@ -219,7 +235,7 @@ def sup_start():
         print('VDS Shorts Factory: '+URL)
     if '--no-open' not in sys.argv:
         import webbrowser
-        webbrowser.open(URL)
+        webbrowser.open(studio_link())
 
 def sup_stop():
     pid=supervisor()
@@ -228,7 +244,7 @@ def sup_stop():
     (ROOT/'.run').mkdir(exist_ok=True)
     STOP_FLAG.touch()
     try:
-        request=urllib.request.Request(URL+'/api/system/stop',data=b'',method='POST',headers={'X-Factory-Client':'local'})
+        request=urllib.request.Request(URL+'/api/system/stop',data=b'',method='POST',headers=studio_headers())
         urllib.request.urlopen(request,timeout=5).close()
     except Exception: pass
     for _ in range(60):
@@ -244,9 +260,11 @@ if __name__=='__main__' and sys.platform!='darwin':
     if command=='serve': serve()
     elif command=='stop': sup_stop()
     elif command=='status': print(('Running: ' if healthy() else 'Stopped or unavailable: ')+URL)
+    elif command=='url': print_link()
     else: sup_start()
 elif __name__=='__main__':
     if len(sys.argv)>1 and sys.argv[1]=='stop': stop()
     elif len(sys.argv)>1 and sys.argv[1]=='status':
         print(('Running: ' if healthy() else 'Stopped or unavailable: ')+URL)
+    elif len(sys.argv)>1 and sys.argv[1]=='url': print_link()
     else: start()

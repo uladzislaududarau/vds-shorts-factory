@@ -1,4 +1,5 @@
 import Cocoa
+import CryptoKit
 import WebKit
 
 // System WebKit keeps the existing React UI; no bundled Chromium runtime.
@@ -22,6 +23,12 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     var origin: String { "http://127.0.0.1:\(port)" }
     var stopFlag: URL { home.appendingPathComponent(".run/stop-requested") }
     var smoke: Bool { CommandLine.arguments.contains("--smoke-test") }
+    // A new key for every launch (backend/session.py). The server gets it; the window loads a page from the port, and
+    // allows the microphone and native preview, only after the server there proves it holds the same key.
+    let sessionKey: [UInt8] = (0..<32).map { _ in UInt8.random(in: 0...255) }
+    var trusted = false { didSet { previewVoice?.trusted = trusted } }
+    lazy var checks = URLSession(configuration: .ephemeral)   // no cookies: the proof request carries no session
+    enum ServerCheck { case verified, unreachable, foreign }
 
     @MainActor static func main() {
         let delegate = FactoryApp()
@@ -159,8 +166,41 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         NSApp.mainMenu = menu
     }
     @objc func about() { NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: "© 2026 VDS Shorts Factory by Uladzislau Dudarau\n\nFFmpeg/FFprobe: GPLv3 or later.\nOpenCV media libraries: LGPLv2.1 or later.\nCorresponding sources and license texts:\nView → Third-party Licenses")]) }
-    // The page itself is always fetched fresh, so an updated app never shows the previous interface.
-    @objc func reload() { web.load(URLRequest(url: URL(string: origin)!, cachePolicy: .reloadIgnoringLocalCacheData)) }
+    // Open and Reload load only this app's own server: whatever answers on the port must first prove that it holds
+    // this launch's key. The page itself is always fetched fresh, so an updated app never shows the previous interface.
+    @objc func reload() {
+        verifyServer { result in
+            self.trusted = result == .verified
+            switch result {
+            case .verified: self.loadInterface()
+            case .foreign: self.fail("Another program answers on port \(self.port) instead of VDS Shorts Factory. Quit it, then open VDS Shorts Factory again.")
+            case .unreachable: if self.child?.isRunning != true { self.restart() }
+            }
+        }
+    }
+    func hex(_ bytes: some Sequence<UInt8>) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+    func sign(_ parts: String...) -> String {
+        hex(HMAC<SHA256>.authenticationCode(for: Data(parts.joined(separator: "|").utf8), using: SymmetricKey(data: sessionKey)))
+    }
+    func nonce() -> String { hex((0..<16).map { _ in UInt8.random(in: 0...255) }) }
+    /// The server proves it holds the key by signing a fresh nonce; the key itself never leaves the app.
+    func verifyServer(_ done: @escaping (ServerCheck) -> Void) {
+        let challenge = nonce()
+        var request = URLRequest(url: URL(string: origin+"/api/session/proof?nonce="+challenge)!, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.timeoutInterval = 2
+        let expected = sign("proof", challenge)
+        checks.dataTask(with: request) { data, response, _ in
+            let answer = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any])?["proof"] as? String
+            let result: ServerCheck = answer == expected ? .verified : response == nil ? .unreachable : .foreign
+            DispatchQueue.main.async { done(result) }
+        }.resume()
+    }
+    /// A one-time link: the server sets the session cookie and redirects to the interface.
+    func loadInterface() {
+        let issued = String(Int(Date().timeIntervalSince1970)), once = nonce()
+        let ticket = "t1.\(issued).\(once).\(sign("ticket", issued, once))"
+        web.load(URLRequest(url: URL(string: origin+"/api/session/start?ticket="+ticket)!, cachePolicy: .reloadIgnoringLocalCacheData))
+    }
     /// After an update, drop WebKit's HTTP caches (not localStorage: language, theme and drafts stay).
     func purgeCacheAfterUpdate() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -201,7 +241,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             "NUMBA_CACHE_DIR": home.appendingPathComponent("data/temp/numba").path,
             "XDG_CACHE_HOME": home.appendingPathComponent("data/temp/cache").path,
             "SSL_CERT_FILE": runtime.appendingPathComponent("lib/python3.11/site-packages/certifi/cacert.pem").path,
-            "VDS_DESKTOP": "1", "VDS_SUPERVISED": "1"]
+            "VDS_DESKTOP": "1", "VDS_SUPERVISED": "1", "VDS_SESSION_KEY": hex(sessionKey)]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = log; process.standardError = log
         process.terminationHandler = { [weak self] process in
@@ -227,6 +267,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         }
     }
     func serverExited(_ status: Int32) {
+        trusted = false   // until the restarted server proves itself, another program could be on the port
         timer?.invalidate()
         log?.closeFile(); log = nil
         if quitting { NSApp.reply(toApplicationShouldTerminate: true); return }
@@ -275,7 +316,11 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         guard let url = action.request.url else { decisionHandler(.cancel); return }
         if url.scheme == "about" || url.scheme == "blob" { decisionHandler(.allow); return }
         if url.scheme == "shortsfactory" { restart(); decisionHandler(.cancel); return }
-        if local(url) { decisionHandler(action.shouldPerformDownload ? .download : .allow); return }
+        if local(url) {
+            // Nothing from the port while it is unverified, for example after the server stopped: verify, then reopen.
+            if !trusted { decisionHandler(.cancel); if action.targetFrame?.isMainFrame == true { reload() }; return }
+            decisionHandler(action.shouldPerformDownload ? .download : .allow); return
+        }
         if ["https", "http", "mailto", "tg"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
         decisionHandler(.cancel)
     }
@@ -304,7 +349,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     // macOS still asks the user once (NSMicrophoneUsageDescription); recording is unavailable if they decline.
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let own = frame.isMainFrame && origin.protocol == "http" && origin.host == "127.0.0.1" && origin.port == port
-        decisionHandler(own && type == .microphone ? .grant : .deny)
+        decisionHandler(own && trusted && type == .microphone ? .grant : .deny)
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert(); alert.messageText = message; alert.beginSheetModal(for: window) { _ in completionHandler() }
@@ -339,6 +384,7 @@ final class FactoryApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             self.web.evaluateJavaScript("JSON.stringify({title:document.title,text:document.body.innerText.slice(0,1200),width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth})") { result, error in
                 if let report = result as? String, let bytes = report.data(using: .utf8), var ui = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] {
                     ui["startupOverlayVisible"] = self.splash != nil
+                    ui["serverVerified"] = self.trusted
                     if let data = try? JSONSerialization.data(withJSONObject: ui, options: .prettyPrinted) { try? data.write(to: self.home.appendingPathComponent(".run/webview-smoke.json")) }
                 }
                 self.web.takeSnapshot(with: nil) { image, _ in

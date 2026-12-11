@@ -716,3 +716,11 @@ form.voice-take-text{flex-direction:row;align-items:center}
 @media(prefers-reduced-motion:reduce){.pay-row{animation:none}}
 /* Desktop app (frameless window): the sidebar keeps its 22px corners and 10px gap; the macOS window is rounded to
    22 + 10 = 32pt to match (WindowControls.swift), so the two curves run in parallel. Change them together. */
+
+/* No studio session (an old tab, a bookmark in another browser): how to open the studio (main.tsx SessionGate). */
+.session-required{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--ground);color:var(--text);font-family:var(--font-ui)}
+.session-required-card{max-width:440px;display:grid;justify-items:center;gap:12px;text-align:center}
+.session-required-card img{width:56px;height:56px}
+.session-required-card h1{margin:6px 0 0;font-size:20px;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.session-required-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.55;text-wrap:pretty}
+.session-required-card button{margin-top:8px}

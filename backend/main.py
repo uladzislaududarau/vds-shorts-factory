@@ -22,7 +22,7 @@ from . import db
 from .config import APP_VERSION, ROOT, CODE_ROOT, SERVER_PORT, DATA, DEFAULTS, SECRET_PATH, safe_path, secret, redact, write_secret
 from .media import probe, thumbnail, check_space, check_job,run, run_youtube, capabilities, validate_youtube
 from .schemas import AnalyzeOptions, EditPlan, Batch, BatchRender,ApprovalBatch,ExportBatch,SettingsUpdate, URLImport, YouTubeDownload, YouTubeConsent,VoicePreview,VoiceTest,AuthorPilot,PublishBatch
-from . import youtube_auth, publishing_auth
+from . import youtube_auth, publishing_auth, session
 from workers.queue import Farm, enqueue, default_plan
 
 farm = Farm()
@@ -54,7 +54,17 @@ async def local_security(request: Request, call_next):
         return JSONResponse({'detail':'Cross-origin request rejected'},status_code=403)
     if request.method not in ('GET','HEAD','OPTIONS') and request.headers.get('x-factory-client') != 'local':
         return JSONResponse({'detail':'Local client header required'},status_code=403)
+    # Only the studio's own interface and tools: see backend/session.py.
+    renew = False
+    if request.url.path.startswith('/api/') and request.url.path not in session.PUBLIC:
+        cookie = request.cookies.get(session.COOKIE)
+        age = session.cookie_age(cookie or request.headers.get(session.HEADER))
+        if age is None:
+            return JSONResponse({'detail':session.REQUIRED,'code':'session_required'},status_code=401)
+        renew = bool(cookie) and age > session.REFRESH_AFTER
     response = await call_next(request)
+    if renew:
+        session.set_cookie(response)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['X-Frame-Options'] = 'DENY'
@@ -64,6 +74,10 @@ async def local_security(request: Request, call_next):
     elif not request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-cache'
     return response
+
+# Added last, so it is the outermost layer: bodies are limited before anything reads them (backend/limits.py).
+from .limits import BodyLimit
+app.add_middleware(BodyLimit)
 
 @app.exception_handler(ValueError)
 async def invalid(request, error):
@@ -118,6 +132,22 @@ def graceful_exit():
     import signal,threading
     if sys.platform=='win32': threading.Timer(.4,lambda:signal.raise_signal(signal.SIGINT)).start()
     else: threading.Timer(.4,lambda:os.kill(os.getpid(),signal.SIGTERM)).start()
+
+@app.get('/api/session/start')
+def session_start(ticket:str=''):
+    """The one-time link from the Mac app or scripts/launcher.py: sets the session cookie and opens the studio.
+    A used or expired link (say, from the browser history) just opens the page: it works if this browser already has
+    the session, and otherwise explains how to open the studio."""
+    response = RedirectResponse('/',status_code=303)
+    if session.redeem(ticket):
+        session.set_cookie(response)
+    return response
+
+@app.get('/api/session/proof')
+def session_proof(nonce:str):
+    """Lets the Mac app check that this server holds the key it was started with, before loading the interface."""
+    if not 16 <= len(nonce) <= 128 or not nonce.isalnum(): raise HTTPException(422,'Bad nonce')
+    return {'proof':session.proof(nonce)}
 
 @app.get('/api/health')
 def health():

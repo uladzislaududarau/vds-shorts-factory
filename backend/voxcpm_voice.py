@@ -45,6 +45,13 @@ def voxcpm_start(restart: bool = False):
     return engine.status()
 
 
+@router.post("/voice/voxcpm/studio")
+def voxcpm_connect_studio():
+    """Connect the Golos Studio the user runs separately (see voxcpm_engine.current_route)."""
+    engine.pair_studio()
+    return engine.status()
+
+
 def _validate_reference(source: bytes):
     """Returns the duration in seconds."""
     try:
@@ -180,14 +187,14 @@ def create_voxcpm_voice(
         voice, label = None, "VoxCPM2"
     else:
         raise HTTPException(422, "Выберите сохранённый голос или запишите образец.")
-    # The engine stops itself when idle; start it again instead of asking the user to.
-    if engine.installed():
-        engine.ensure_running()
+    # The engine stops itself when idle; start it again instead of asking the user to. The sample and text go only
+    # to the engine this returns: Factory's own service or the Golos Studio the user connected.
+    route = engine.ensure_running()
 
     output = DATA / "temp" / f"{db.uid()}-voxcpm.wav"
     try:
         try:
-            with engine.client(SPEECH_TIMEOUT) as client, client.stream(
+            with engine.client(SPEECH_TIMEOUT, route) as client, client.stream(
                 "POST",
                 "/api/speech",
                 data={"text": text},

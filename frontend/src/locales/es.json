@@ -1009,7 +1009,6 @@
  "Получение исходника": "Obteniendo la fuente",
  "Полёт сквозь кольца из ваших слов, фраза прилетает из глубины": "Un vuelo a través de anillos hechos con tus palabras, la frase llega desde el fondo",
  "Порог оценки": "Umbral de puntuación",
- "Порт {0} занят другой программой. Закройте её или задайте другой GOLOS_PORT.": "El puerto {0} lo usa otro programa. Ciérralo o define otro GOLOS_PORT.",
  "После загрузки расписание выполняет YouTube. Во время подготовки текстов и передачи файлов компьютер должен работать.": "Tras la subida, YouTube ejecuta la programación. Mientras se preparan los textos y se transfieren los archivos, el ordenador debe estar encendido.",
  "После проверки текста можно получить озвучку ElevenLabs. Обе генерации используют заданные лимиты.": "Tras revisar el texto puedes obtener una locución de ElevenLabs. Ambas generaciones usan los límites establecidos.",
  "После скачивания найти моменты": "Buscar momentos tras la descarga",
@@ -1530,5 +1529,19 @@
  "Бесплатная программа с открытым исходным кодом.": "Software gratuito y de código abierto.",
  "Параметры видео": "Ajustes del vídeo",
  "Высокое": "Alta",
- "Компактное": "Compacta"
+ "Компактное": "Compacta",
+ "Найдена отдельная Golos Studio": "Se encontró un Golos Studio aparte",
+ "Она отвечает на порту {0}. Если вы запустили её сами, подключите: образец и текст будут уходить только в неё.": "Responde en el puerto {0}. Si lo iniciaste tú, conéctalo: la muestra y el texto irán solo a él.",
+ "Подключить": "Conectar",
+ "На порту {0} не найдена Golos Studio, запущенная вами.": "No se encontró en el puerto {0} ningún Golos Studio iniciado por ti.",
+ "Подключённая Golos Studio не отвечает. Запустите её; если она теперь в другой папке, подключите её снова.": "El Golos Studio conectado no responde. Inícialo; si ahora está en otra carpeta, vuelve a conectarlo.",
+ "Эта вкладка не подключена к студии": "Esta pestaña no está conectada al estudio",
+ "Откройте VDS Shorts Factory ярлыком или из меню приложений: студия откроется в новой вкладке. Если вы уже сделали это, обновите страницу.": "Abre VDS Shorts Factory con su acceso directo o desde el menú de aplicaciones: el estudio se abrirá en una pestaña nueva. Si ya lo hiciste, vuelve a cargar esta página.",
+ "Обновить страницу": "Volver a cargar la página",
+ "YouTube-канал подключён": "Canal de YouTube conectado",
+ "Вернитесь в окно VDS Shorts Factory. Эту вкладку можно закрыть.": "Vuelve a la ventana de VDS Shorts Factory. Puedes cerrar esta pestaña.",
+ "Откройте VDS Shorts Factory ярлыком или из меню приложений: эта страница не подключена к студии.": "Abre VDS Shorts Factory con su acceso directo o desde el menú de aplicaciones: esta página no está conectada al estudio.",
+ "Запрос слишком большой.": "La solicitud es demasiado grande.",
+ "Недостаточно места на диске для этой загрузки. Освободите место или загрузите меньше файлов за раз.": "No hay suficiente espacio en disco para esta subida. Libera espacio o sube menos archivos a la vez.",
+ "Укажите размер загрузки.": "Indica el tamaño de la subida."
 }

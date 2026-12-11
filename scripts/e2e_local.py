@@ -10,6 +10,12 @@ from pathlib import Path
 import httpx
 
 ROOT=Path(__file__).resolve().parents[1]
+def session_headers():
+    """The running studio's session (backend/session.py); a source checkout keeps its key in .secrets/session.key."""
+    if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
+    from backend.session import headers
+    return headers()
+
 sys.path.insert(0,str(ROOT))
 from backend.config import DATA,FFMPEG
 from backend.media import probe,run
@@ -39,7 +45,7 @@ def main():
         run([FFMPEG,'-hide_banner','-loglevel','error','-y','-loop','1','-i',image,'-i',audio,
              '-vf','scale=960:540,fps=30','-c:v','libx264','-preset','veryfast','-tune','stillimage','-crf','24',
              '-c:a','aac','-b:a','128k','-pix_fmt','yuv420p','-shortest','-movflags','+faststart',source])
-    client=httpx.Client(base_url='http://127.0.0.1:8765/api',headers={'X-Factory-Client':'local'},timeout=120)
+    client=httpx.Client(base_url='http://127.0.0.1:8765/api',headers=session_headers(),timeout=120)
     def req(method,path,**kw):
         r=client.request(method,path,**kw);r.raise_for_status();return r.json()
     with source.open('rb') as file:

@@ -12,6 +12,24 @@ Production UI files in `frontend/dist` are committed so users do not need to bui
 
 The marketing website is maintained in a separate private repository. It must not be added to this application repository.
 
+## Local API protection
+
+The server listens on 127.0.0.1 only. It rejects other `Host` headers and cross-site `Origin`s, and it requires `X-Factory-Client: local` for requests that change state.
+
+**Session.** Every `/api` request also needs the studio's session (`backend/session.py`). Only the studio's own interface and tools get it, so another program on the computer, another user's account or a web page gets 401. The interface is opened through a one-time link, `/api/session/start?ticket=…`, signed with the studio's key. Opening that link sets an HttpOnly, SameSite=Strict cookie that stays valid for 30 days and renews itself while in use.
+- **Mac app.** It makes a new key on every launch and passes it to its server (`VDS_SESSION_KEY`). Before it loads or reloads the page, it asks the server on its port to sign a random nonce (`/api/session/proof`). Without a valid proof it loads no page, and it allows the microphone and the native voice preview only while the proof holds.
+- **Browser installations.** Windows, Linux and source installations keep the key in `.secrets/session.key`, readable only by your user. `scripts/launcher.py` opens the browser through the link, and `launcher.py url --origin http://localhost:5173` prints a link for the Vite development server.
+- **Scripts.** The studio's own scripts send `backend.session.headers()`.
+- **Without a session.** `/api/health`, the session handshake and Google's return after YouTube sign-in (checked by its one-time `state` instead) answer without the session.
+
+**Request bodies.** Bodies are limited while they arrive (`backend/limits.py`). A body over its route's limit is refused by its `Content-Length` before anything is read, and reading stops as soon as the stream passes the limit. Video and audio uploads must state their size. They first reserve twice that size on the disks, for Starlette's temporary copy and the studio's own copy, on top of the minimum free space and other uploads in progress.
+
+**Installers.** The installers write a `.vds-shorts-factory` marker into the folder they own. They install only into a new or empty folder, update a marked installation or one made before the marker (recognised by the program's own files, never a source checkout), and adopt a folder that holds only the studio's projects. Any other folder is left unchanged with an explanation. Update and uninstall touch only the program's own top-level names. `--purge` / `purge` also removes the studio's data. Other files stay in every mode, and links and junctions are removed themselves, never followed. `tests/test_installers.py` runs these scenarios in temporary folders: bash on macOS and Linux, Windows PowerShell 5.1 and PowerShell 7 on Windows.
+
+**Known limitations.**
+- **Separate Golos Studio.** Golos Studio shares no key with the studio, so a connected Golos Studio is recognised by its owner, command line and working folder, checked again before every request. A program of the same user started with the same command from the same folder, or one that replaced Golos Studio's files, would pass. Factory's own VoxCPM2 engine has no such gap: it listens on a private socket.
+- **Browser cookie.** Browsers do not separate cookies by port. Another local web server on 127.0.0.1 that is opened in the same browser receives the session cookie with its requests and could use it for up to 30 days. To end every browser session, stop the studio, delete `.secrets/session.key` and start it again. In the Mac app the key changes on every launch, and its window opens no other local port.
+
 ## Main workflow
 
 For YouTube, use Add video → YouTube → Sign in to YouTube, finish sign-in in the dedicated Chrome profile, then connect. Paste a URL, confirm rights and choose Download and analyze. Download and downstream analysis use the persistent queue. See [YouTube](YOUTUBE.md).

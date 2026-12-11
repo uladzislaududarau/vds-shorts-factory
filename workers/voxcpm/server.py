@@ -174,4 +174,7 @@ if __name__ == "__main__":
     if os.environ.get("GOLOS_PRELOAD") == "1" and model_available(MODEL_DIR):
         STATE["loading"] = True  # visible before the first status request
         MLX.submit(preload)
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("GOLOS_PORT", "8787")), access_log=False)
+    if os.environ.get("GOLOS_SOCKET"):   # started by Factory: a socket in a folder only this user can open
+        uvicorn.run(app, uds=os.environ["GOLOS_SOCKET"], access_log=False)
+    else:
+        uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("GOLOS_PORT", "8787")), access_log=False)

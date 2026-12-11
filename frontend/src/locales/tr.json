@@ -1009,7 +1009,6 @@
  "Получение исходника": "Kaynak alınıyor",
  "Полёт сквозь кольца из ваших слов, фраза прилетает из глубины": "Kelimelerinizden yapılmış halkaların içinden uçuş, ifade derinlikten gelir",
  "Порог оценки": "Puan eşiği",
- "Порт {0} занят другой программой. Закройте её или задайте другой GOLOS_PORT.": "{0} numaralı bağlantı noktası başka bir program tarafından kullanılıyor. Programı kapatın veya farklı bir GOLOS_PORT belirleyin.",
  "После загрузки расписание выполняет YouTube. Во время подготовки текстов и передачи файлов компьютер должен работать.": "Yüklemeden sonra takvimi YouTube yürütür. Metinler hazırlanırken ve dosyalar aktarılırken bilgisayar açık kalmalıdır.",
  "После проверки текста можно получить озвучку ElevenLabs. Обе генерации используют заданные лимиты.": "Metni kontrol ettikten sonra ElevenLabs seslendirmesi alabilirsiniz. İki üretim de belirlenen limitleri kullanır.",
  "После скачивания найти моменты": "İndirdikten sonra anları bul",
@@ -1530,5 +1529,19 @@
  "Бесплатная программа с открытым исходным кодом.": "Ücretsiz, açık kaynaklı yazılım.",
  "Параметры видео": "Video ayarları",
  "Высокое": "Yüksek",
- "Компактное": "Kompakt"
+ "Компактное": "Kompakt",
+ "Найдена отдельная Golos Studio": "Ayrı bir Golos Studio bulundu",
+ "Она отвечает на порту {0}. Если вы запустили её сами, подключите: образец и текст будут уходить только в неё.": "{0} numaralı bağlantı noktasında yanıt veriyor. Kendiniz başlattıysanız bağlayın: örnek ve metin yalnızca ona gönderilir.",
+ "Подключить": "Bağla",
+ "На порту {0} не найдена Golos Studio, запущенная вами.": "{0} numaralı bağlantı noktasında sizin başlattığınız bir Golos Studio bulunamadı.",
+ "Подключённая Golos Studio не отвечает. Запустите её; если она теперь в другой папке, подключите её снова.": "Bağlı Golos Studio yanıt vermiyor. Başlatın; artık başka bir klasördeyse yeniden bağlayın.",
+ "Эта вкладка не подключена к студии": "Bu sekme stüdyoya bağlı değil",
+ "Откройте VDS Shorts Factory ярлыком или из меню приложений: студия откроется в новой вкладке. Если вы уже сделали это, обновите страницу.": "VDS Shorts Factory’yi kısayoluyla veya uygulamalar menüsünden açın: stüdyo yeni bir sekmede açılır. Bunu zaten yaptıysanız bu sayfayı yenileyin.",
+ "Обновить страницу": "Sayfayı yenile",
+ "YouTube-канал подключён": "YouTube kanalı bağlandı",
+ "Вернитесь в окно VDS Shorts Factory. Эту вкладку можно закрыть.": "VDS Shorts Factory penceresine dönün. Bu sekmeyi kapatabilirsiniz.",
+ "Откройте VDS Shorts Factory ярлыком или из меню приложений: эта страница не подключена к студии.": "VDS Shorts Factory’yi kısayoluyla veya uygulamalar menüsünden açın: bu sayfa stüdyoya bağlı değil.",
+ "Запрос слишком большой.": "İstek çok büyük.",
+ "Недостаточно места на диске для этой загрузки. Освободите место или загрузите меньше файлов за раз.": "Bu yükleme için diskte yeterli alan yok. Yer açın veya aynı anda daha az dosya yükleyin.",
+ "Укажите размер загрузки.": "Yükleme boyutunu belirtin."
 }

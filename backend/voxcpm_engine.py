@@ -6,8 +6,9 @@ Everything lives in DATA/voxcpm, outside the read-only app bundle and separate f
   venv/     mlx-audio and the small web server from workers/voxcpm/requirements.lock
   model/    the pinned VoxCPM2 weights (~2.3 GB), downloaded only when the user starts the installation
   service.log
-The service (workers/voxcpm/server.py) listens on 127.0.0.1:GOLOS_PORT. Factory starts it on demand, stops it on
-shutdown, and the service exits by itself when idle or when Factory is gone.
+The service (workers/voxcpm/server.py) listens on a socket in a private temporary folder. Factory starts it on
+demand, stops it on shutdown, and the service exits by itself when idle or when Factory is gone. A Golos Studio the
+user runs separately on 127.0.0.1:GOLOS_PORT is used only after the user has connected it (see current_route).
 """
 import hashlib
 import json
@@ -16,9 +17,11 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
+from pathlib import Path
 
 import httpx
 from fastapi import HTTPException
@@ -76,9 +79,17 @@ def port():
     return value
 
 
-def client(read_timeout: float):
-    return httpx.Client(base_url=f'http://127.0.0.1:{port()}', timeout=httpx.Timeout(read_timeout, connect=2.0),
-                        trust_env=False)
+def client(read_timeout: float, route=None):
+    """An HTTP client for a verified engine (see current_route); a sample and text are never sent anywhere else."""
+    route = route or current_route()
+    if route is None:
+        raise HTTPException(503, 'VoxCPM2 не установлен или не запущен. Установите модель в панели озвучки.')
+    kind, where = route
+    timeout = httpx.Timeout(read_timeout, connect=2.0)
+    if kind == 'managed':   # the socket lives in a folder only this user can open
+        return httpx.Client(base_url='http://localhost', transport=httpx.HTTPTransport(uds=str(where)),
+                            timeout=timeout, trust_env=False)
+    return httpx.Client(base_url=f'http://127.0.0.1:{where}', timeout=timeout, trust_env=False)
 
 
 # ---------------------------------------------------------------- installation state
@@ -256,26 +267,97 @@ def install(job):
     db.log(jid, 'VoxCPM2 is installed')
 
 
-# ---------------------------------------------------------------- service process
+# ---------------------------------------------------------------- service process and where speech goes
+#
+# A voice sample and text go only to an engine Factory has verified:
+#   * its own service, which listens on a socket in a temporary folder only this user can open, so no other program
+#     can take its place the way it could take a free TCP port;
+#   * a Golos Studio the user runs separately on GOLOS_PORT, after the user has connected it once. Before every request
+#     Factory checks that the program listening there is still that one: same user, command line and working folder.
 
 class _Service:
     lock = threading.Lock()
     process: subprocess.Popen | None = None
+    socket: Path | None = None
     error: str | None = None
 
 
 SERVICE_STATE = _Service()
+PAIRING = 'paired-studio.json'   # in home(): which separately run Golos Studio the user connected
 
 
-def probe(timeout=1.5):
+def _drop_socket():
+    if SERVICE_STATE.socket is not None:
+        shutil.rmtree(SERVICE_STATE.socket.parent, ignore_errors=True)
+        SERVICE_STATE.socket = None
+
+
+def listener(port_number):
+    """The program listening on TCP port_number if it belongs to this user: its command line and working folder.
+    macOS only, where the engine runs; None when it cannot be told."""
+    if sys.platform != 'darwin':
+        return None
+
+    def output(*command):
+        try:
+            return subprocess.run(command, capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ''
+    fields = output('/usr/sbin/lsof', '-nP', '-l', '-a', f'-iTCP:{port_number}', '-sTCP:LISTEN', '-Fpu').splitlines()
+    pids = {line[1:] for line in fields if line.startswith('p')}
+    users = {line[1:] for line in fields if line.startswith('u')}
+    if len(pids) != 1 or users != {str(os.getuid())}:
+        return None
+    pid = pids.pop()
+    command = output('/bin/ps', '-o', 'command=', '-p', pid).strip()
+    folder = next((line[1:] for line in output('/usr/sbin/lsof', '-a', '-p', pid, '-d', 'cwd', '-Fn').splitlines()
+                   if line.startswith('n')), '')
+    return {'command': command, 'folder': folder} if command else None
+
+
+def paired_studio():
     try:
-        with client(timeout) as http:
+        value = json.loads((home() / PAIRING).read_text())
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) and isinstance(value.get('listener'), dict) else None
+
+
+def current_route():
+    """('external', port) for the connected Golos Studio, ('managed', socket) for Factory's own service, or None."""
+    paired = paired_studio()
+    if paired and paired.get('port') == port() and listener(port()) == paired['listener']:
+        return ('external', port())
+    process = SERVICE_STATE.process
+    if SERVICE_STATE.socket is not None and process is not None and process.poll() is None:
+        return ('managed', SERVICE_STATE.socket)
+    return None
+
+
+def _status_of(route, timeout=1.5):
+    try:
+        with client(timeout, route) as http:
             response = http.get('/api/status')
             response.raise_for_status()
             info = response.json()
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError, OSError):
         return None
     return info if isinstance(info, dict) and info.get('engine') == 'VoxCPM2' else None
+
+
+def probe(timeout=1.5):
+    route = current_route()
+    return _status_of(route, timeout) if route else None
+
+
+def pair_studio():
+    """Connects the Golos Studio the user runs on GOLOS_PORT: Factory remembers which program it is.
+    Until then only its status is read; no sample or text is sent to it."""
+    found = listener(port())
+    if not found or not _status_of(('external', port())):
+        raise HTTPException(409, f'На порту {port()} не найдена Golos Studio, запущенная вами.')
+    home().mkdir(parents=True, exist_ok=True)
+    (home() / PAIRING).write_text(json.dumps({'port': port(), 'listener': found, 'paired_at': time.time()}))
 
 
 def _reap():
@@ -284,34 +366,33 @@ def _reap():
     if process is None or process.poll() is None:
         return
     SERVICE_STATE.process = None
-    if process.returncode == 0:
-        return
-    try:
-        tail = (home() / 'service.log').read_text(errors='replace')[-4000:]
-    except OSError:
-        tail = ''
-    if 'address already in use' in tail.lower():
-        SERVICE_STATE.error = f'Порт {port()} занят другой программой. Закройте её или задайте другой GOLOS_PORT.'
-    else:
+    _drop_socket()
+    if process.returncode != 0:
         SERVICE_STATE.error = 'Локальный движок VoxCPM2 остановился с ошибкой. Подробности в data/voxcpm/service.log.'
 
 
 def start(restart=False):
-    """Start the managed service unless it, or a studio the user runs separately, already answers.
+    """Start Factory's own service unless it, or the connected Golos Studio, already runs.
     restart=True replaces the managed process, for example after the model failed to load."""
     with SERVICE_STATE.lock:
         if restart and SERVICE_STATE.process is not None and SERVICE_STATE.process.poll() is None:
             stop_tree(SERVICE_STATE.process)
             SERVICE_STATE.process = None
+            _drop_socket()
         _reap()
-        if SERVICE_STATE.process is not None or probe():
+        if SERVICE_STATE.process is not None or (current_route() or ('',))[0] == 'external':
             return
         if not supported():
             raise HTTPException(409, UNSUPPORTED)
         if not installed():
             raise HTTPException(409, 'Сначала установите VoxCPM2.')
         SERVICE_STATE.error = None
-        env = clean_env(GOLOS_PORT=str(port()), GOLOS_MODEL_DIR=str(model_dir()), GOLOS_PRELOAD='1',
+        folder = Path(tempfile.mkdtemp(prefix='vds-voxcpm-'))   # mode 0700
+        if len(str(folder / 'engine.sock')) > 100:   # macOS allows 104 bytes for a socket path
+            folder.rmdir()
+            folder = Path(tempfile.mkdtemp(prefix='vds-voxcpm-', dir='/tmp'))
+        SERVICE_STATE.socket = folder / 'engine.sock'
+        env = clean_env(GOLOS_SOCKET=str(SERVICE_STATE.socket), GOLOS_MODEL_DIR=str(model_dir()), GOLOS_PRELOAD='1',
                         GOLOS_PARENT_PID=str(os.getpid()), GOLOS_IDLE_EXIT=str(IDLE_EXIT),
                         HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
         with (home() / 'service.log').open('wb') as log:
@@ -321,13 +402,19 @@ def start(restart=False):
 
 
 def ensure_running(timeout=START_TIMEOUT):
-    if probe():
-        return
+    """The verified engine to send speech to (see current_route), started if needed."""
+    route = current_route()
+    if route and _status_of(route):
+        return route
+    if (route and route[0] == 'external') or (route is None and not installed() and paired_studio()):
+        raise HTTPException(503, 'Подключённая Golos Studio не отвечает. Запустите её; если она теперь в другой папке, '
+                                 'подключите её снова.')
     start()
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if probe():
-            return
+        route = current_route()
+        if route and _status_of(route):
+            return route
         with SERVICE_STATE.lock:
             _reap()
             if SERVICE_STATE.process is None:
@@ -341,10 +428,13 @@ def shutdown():
         process, SERVICE_STATE.process = SERVICE_STATE.process, None
     if process is not None and process.poll() is None:
         stop_tree(process)
+    with SERVICE_STATE.lock:
+        _drop_socket()
 
 
 def status():
-    info = probe()
+    route = current_route()
+    info = _status_of(route) if route else None
     with SERVICE_STATE.lock:
         _reap()
         starting = info is None and SERVICE_STATE.process is not None
@@ -352,10 +442,15 @@ def status():
     if info and info.get('error'):
         error = 'Не удалось загрузить модель VoxCPM2 в память. Подробности в data/voxcpm/service.log.'
     environment, model = environment_ready(), model_ready()
+    studio = None
+    if sys.platform == 'darwin':   # a Golos Studio the user runs separately; offered only while VoxCPM2 is not installed
+        connected = bool(route and route[0] == 'external')
+        found = connected or (not (environment and model) and _status_of(('external', port()), 1.0) is not None)
+        studio = {'port': port(), 'found': found, 'connected': connected}
     return {
         'engine': 'VoxCPM2', 'supported': supported(), 'model_bytes': MODEL_BYTES,
         'installed': environment and model, 'environment': environment, 'model': model,
         'install': install_job(), 'running': info is not None, 'starting': starting,
         'available': bool(info and info.get('available') is True), 'loaded': bool(info and info.get('loaded') is True),
-        'loading': bool(info and info.get('loading') is True), 'error': error,
+        'loading': bool(info and info.get('loading') is True), 'error': error, 'studio': studio,
     }

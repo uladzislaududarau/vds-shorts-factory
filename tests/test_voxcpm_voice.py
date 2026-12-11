@@ -38,7 +38,6 @@ def golos(monkeypatch, tmp_path):
     studio = {'running': True, 'available': True, 'code': 200, 'output': wav(3.25), 'requests': []}
 
     def handle(request):
-        assert request.url.host == '127.0.0.1'
         if not studio['running']:
             raise httpx.ConnectError('Golos Studio is stopped', request=request)
         if request.url.path == '/api/status':
@@ -51,9 +50,14 @@ def golos(monkeypatch, tmp_path):
             return httpx.Response(503)
         return httpx.Response(studio['code'], content=studio['output'], headers={'Content-Type': 'audio/wav'})
 
-    monkeypatch.setattr(voxcpm_engine, 'client', lambda _: httpx.Client(
-        base_url='http://127.0.0.1:8787', transport=httpx.MockTransport(handle),
+    # A verified engine (see voxcpm_engine.current_route) that answers through the mock transport.
+    route = ('managed', tmp_path / 'engine.sock')
+    monkeypatch.setattr(voxcpm_engine, 'current_route', lambda: route if studio['running'] else None)
+    monkeypatch.setattr(voxcpm_engine, 'ensure_running', lambda timeout=None: route)
+    monkeypatch.setattr(voxcpm_engine, 'client', lambda timeout, route=None: httpx.Client(
+        base_url='http://localhost', transport=httpx.MockTransport(handle),
     ))
+    monkeypatch.setattr(voxcpm_engine, 'port', lambda: 1)   # no real Golos Studio is looked for
     return studio
 
 
@@ -266,8 +270,8 @@ def test_voxcpm_unsupported_platform_keeps_elevenlabs(client, monkeypatch, engin
 
 
 FAKE_SERVICE = '''
-import json, os, socketserver, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import json, os, socketserver
+from http.server import BaseHTTPRequestHandler
 assert os.environ["GOLOS_PRELOAD"] == "1" and os.environ["HF_HUB_OFFLINE"] == "1"
 assert int(os.environ["GOLOS_PARENT_PID"]) == os.getppid()
 class Status(BaseHTTPRequestHandler):
@@ -275,48 +279,124 @@ class Status(BaseHTTPRequestHandler):
         body = json.dumps({"engine": "VoxCPM2", "available": True, "loaded": False, "loading": True, "error": None}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
     def log_message(self, *args): pass
-class Server(HTTPServer):
-    def server_bind(self):  # skips the reverse DNS lookup that stalls on CI Macs
-        socketserver.TCPServer.server_bind(self)
-        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
-Server(("127.0.0.1", int(os.environ["GOLOS_PORT"])), Status).serve_forever()
+socketserver.UnixStreamServer(os.environ["GOLOS_SOCKET"], Status).serve_forever()
 '''
 
 
 # VoxCPM2 runs on Apple Silicon Macs only; on Windows the venv's python.exe is a launcher with the real
-# interpreter as its child, so the service's parent-PID check cannot hold there.
+# interpreter as its child, so the service's parent-PID check cannot hold there (and there are no Unix sockets).
 @pytest.mark.skipif(sys.platform == 'win32', reason='the managed VoxCPM2 service runs on macOS only')
-def test_voxcpm_service_starts_reports_loading_and_stops(client, engine_home, monkeypatch, tmp_path):
-    import socket
-    import sys
-    with socket.socket() as free:
-        free.bind(('127.0.0.1', 0))
-        port = free.getsockname()[1]
+def test_voxcpm_service_starts_on_a_private_socket_reports_loading_and_stops(client, engine_home, monkeypatch, tmp_path):
+    import os
+    import stat
     service = tmp_path / 'service'
     service.mkdir()
     (service / 'server.py').write_text(FAKE_SERVICE)
     engine_home.mkdir(parents=True)
-    monkeypatch.setenv('GOLOS_PORT', str(port))
     monkeypatch.setattr(voxcpm_engine, 'SERVICE', service)
     monkeypatch.setattr(voxcpm_engine, 'python', lambda: __import__('pathlib').Path(sys.executable))
     monkeypatch.setattr(voxcpm_engine, 'installed', lambda: True)
+    monkeypatch.setattr(voxcpm_engine, 'port', lambda: 1)
     try:
         assert client.post('/api/montage/voice/voxcpm/start').status_code == 200
-        voxcpm_engine.ensure_running(timeout=20)
+        assert voxcpm_engine.ensure_running(timeout=20)[0] == 'managed'
         status = client.get('/api/montage/voice/voxcpm/status').json()
         assert status['running'] and status['loading'] and not status['loaded'] and status['error'] is None
         process = voxcpm_engine.SERVICE_STATE.process
+        socket = voxcpm_engine.SERVICE_STATE.socket
         assert process.poll() is None
+        assert stat.S_IMODE(os.stat(socket.parent).st_mode) == 0o700   # only this user can reach the socket
     finally:
         voxcpm_engine.shutdown()
-    assert process.poll() is not None
+    assert process.poll() is not None and not socket.parent.exists()
     assert not client.get('/api/montage/voice/voxcpm/status').json()['running']
 
-    (service / 'server.py').write_text('print("[Errno 48] error while attempting to bind: address already in use")\nraise SystemExit(1)\n')
+    (service / 'server.py').write_text('raise SystemExit(1)\n')
     with pytest.raises(voxcpm_engine.HTTPException) as failure:
         voxcpm_engine.ensure_running(timeout=20)
-    assert failure.value.status_code == 503 and f'Порт {port} занят' in failure.value.detail
-    assert f'Порт {port} занят' in client.get('/api/montage/voice/voxcpm/status').json()['error']
+    assert failure.value.status_code == 503 and 'остановился с ошибкой' in failure.value.detail
+    assert voxcpm_engine.SERVICE_STATE.socket is None
+
+
+@pytest.fixture
+def separate_studio(engine_home, golos_dirs, monkeypatch):
+    """A Golos Studio the user runs separately on a TCP port; it records every speech request it receives."""
+    import socketserver
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    received = []
+
+    class Studio(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.reply(200, json.dumps({'engine': 'VoxCPM2', 'available': True, 'loaded': True, 'loading': False}).encode(),
+                       'application/json')
+
+        def do_POST(self):
+            received.append(self.rfile.read(int(self.headers['Content-Length'])))
+            self.reply(200, wav(3.25), 'audio/wav')
+
+        def reply(self, code, body, kind):
+            self.send_response(code)
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    class Server(HTTPServer):
+        def server_bind(self):   # skips the reverse DNS lookup that stalls on CI Macs
+            socketserver.TCPServer.server_bind(self)
+            self.server_name, self.server_port = '127.0.0.1', self.server_address[1]
+
+    server = Server(('127.0.0.1', 0), Studio)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv('GOLOS_PORT', str(server.server_address[1]))
+    who = {'listener': {'command': '/Users/me/golos-studio/.venv/bin/python server.py', 'folder': '/Users/me/golos-studio'}}
+    monkeypatch.setattr(voxcpm_engine, 'listener', lambda port: who['listener'])   # what lsof would report
+    yield {'received': received, 'who': who}
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def golos_dirs(monkeypatch, tmp_path):
+    root = tmp_path / 'data'
+    for folder in ('temp', 'media', 'words'):
+        (root / folder).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(config, 'DATA', root)
+    monkeypatch.setattr(voxcpm_voice, 'DATA', root)
+    monkeypatch.setattr(montage, 'DATA', root)
+    monkeypatch.setattr(montage, 'MEDIA_DIR', root / 'media')
+    monkeypatch.setattr(montage, 'WORDS_DIR', root / 'words')
+    return root
+
+
+def test_speech_goes_only_to_a_connected_studio_that_is_still_the_same_program(client, separate_studio):
+    project = client.post('/api/montage/projects', json={'title': 'Golos Studio'}).json()
+
+    def generate():
+        return client.post(f'/api/montage/projects/{project["id"]}/voice/voxcpm', data={'text': 'Проверка'},
+                           files={'reference': ('sample.wav', wav(3, 210), 'audio/wav')})
+
+    status = client.get('/api/montage/voice/voxcpm/status').json()
+    assert not status['running']
+    assert generate().status_code == 409           # not connected: nothing is sent
+    assert separate_studio['received'] == []
+
+    connected = client.post('/api/montage/voice/voxcpm/studio')
+    assert connected.status_code == 200 and connected.json()['running']
+    response = generate()
+    assert response.status_code == 200, response.text
+    assert len(separate_studio['received']) == 1 and 'Проверка'.encode() in separate_studio['received'][0]
+
+    # Another program now listens on the port (or the studio moved): it gets nothing until connected again.
+    separate_studio['who']['listener'] = {'command': '/Applications/Other.app/Contents/MacOS/Other', 'folder': '/'}
+    assert generate().status_code == 503
+    separate_studio['who']['listener'] = None       # another user's program, or nothing at all
+    assert generate().status_code == 503
+    assert len(separate_studio['received']) == 1
 
 
 def load_prepare(monkeypatch):
