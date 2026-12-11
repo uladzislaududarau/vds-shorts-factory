@@ -68,6 +68,7 @@ On Apple Silicon, MLX Whisper transcribes speech using the GPU. Other systems us
 - **ElevenLabs voiceover:** Eleven v4, v3, Multilingual v2 or Flash with your own key, with voice tuning and captions built from the voiceover.
 - **Takes:** every voiceover of a montage, local or ElevenLabs, stays in its take history: listen, rename, download or put it back on the timeline.
 - **Publishing:** upload to YouTube on a schedule.
+- **Private on your computer:** only the studio's own window and tools can use its local server, so other programs cannot read your projects or keys. If another program already uses port 8765, the Mac app opens on the next free port.
 - **Support:** ask a question, suggest an idea or report a bug from the app. Nothing is sent until you click Send.
 - **Interface languages:** English, Russian, Spanish, Portuguese, French, German, Italian, Turkish, Chinese, Japanese, Korean and Hindi.
 

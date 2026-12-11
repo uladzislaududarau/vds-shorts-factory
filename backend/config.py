@@ -3,7 +3,7 @@ import re
 import tempfile
 from pathlib import Path
 
-APP_VERSION = '2.0.4'
+APP_VERSION = '2.0.5'
 CODE_ROOT = Path(__file__).resolve().parents[1]
 # Signed bundles are read-only; source installs retain their existing layout.
 ROOT = Path(os.environ.get('SHORTS_HOME', CODE_ROOT)).expanduser().resolve()
