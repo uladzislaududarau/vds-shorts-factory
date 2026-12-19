@@ -47,6 +47,8 @@ Select up to 100 clips, set one format, frame rate, framing and caption style, a
 
 ## Video editor for social media (Montage)
 
+On the website: [Video editor for social media](https://shorts-factory.xyz/en/social-media-video-editor/).
+
 A timeline editor for assembling a video from several sources:
 
 - up to 40 clips and ten minutes of output;
@@ -60,6 +62,8 @@ Montage uses direct cuts. It does not have transitions, video effects or keyfram
 
 ## Animated captions and subtitles
 
+On the website: [Animated captions](https://shorts-factory.xyz/en/animated-captions/).
+
 - Captions are built from the words actually spoken in your video or voiceover, with word-level timing.
 - Five caption templates: bold accent, word box, one word, minimal and neon.
 - 17 Motion 3D caption styles, including Smart Cinematic, Liquid Chrome, Brutal Kinetic, Text Tunnel, Shatter Impact and Holographic.
@@ -71,6 +75,8 @@ Montage uses direct cuts. It does not have transitions, video effects or keyfram
 See [Motion 3D captions](MOTION_3D.md).
 
 ## Free AI voiceover in your own voice (local VoxCPM2)
+
+On the website: [Free AI voiceover](https://shorts-factory.xyz/en/free-ai-voiceover/).
 
 On Apple Silicon Macs with macOS 14 or later, the app can read your script in a voice cloned from a short sample, using the VoxCPM2 model on your own computer.
 
@@ -99,6 +105,8 @@ Connect your channel with your own Google OAuth file, select ready videos and sc
 - Exported MP4 files have user metadata tags removed.
 
 ## Open-source alternative to OpusClip
+
+On the website: [OpusClip alternative](https://shorts-factory.xyz/en/opusclip-alternative/).
 
 Both tools make short clips from long videos. They work differently: OpusClip is a hosted service with a free tier and paid plans, while VDS Shorts Factory is free software you install and run yourself.
 
