@@ -7,6 +7,10 @@
 
 <p align="center"><b>Your local short-video studio.</b> Turn long videos into Shorts, Reels and TikToks with highlight selection, 9:16 framing, captions, editing, AI music and voiceover. Run the studio on your own computer.</p>
 
+<p align="center"><a href="https://shorts-factory.xyz/en/"><b>Website</b></a> · <a href="https://github.com/uladzislaududarau/vds-shorts-factory/releases/latest"><b>Download</b></a> · <a href="docs/FEATURES.md"><b>All features and use cases</b></a></p>
+
+VDS Shorts Factory is a free, open-source video editor for social media video and an alternative to online clipping services such as OpusClip: long video to Shorts, vertical 9:16 editing, animated captions and local AI voiceover, with no watermark and no subscription.
+
 ## Installation
 
 **macOS and Linux:** open Terminal, paste this command and press Enter:
