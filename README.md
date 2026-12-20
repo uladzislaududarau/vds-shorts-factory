@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><b>Your local short-video studio.</b> Turn long videos into Shorts, Reels and TikToks with highlight selection, 9:16 framing, captions, editing, AI music and voiceover. Run the studio on your own computer.</p>
+<p align="center"><b>Your local short-video studio.</b> Turn long videos into Shorts, Reels and TikToks with highlight selection, 9:16 framing, captions, editing, AI music and AI voiceover in your own voice (free on Apple Silicon Macs) or with ElevenLabs. Run the studio on your own computer.</p>
 
 <p align="center"><a href="https://shorts-factory.xyz/en/"><b>Website</b></a> · <a href="https://github.com/uladzislaududarau/vds-shorts-factory/releases/latest"><b>Download</b></a> · <a href="docs/FEATURES.md"><b>All features and use cases</b></a></p>
 
