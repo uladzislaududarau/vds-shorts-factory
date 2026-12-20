@@ -3,7 +3,7 @@ import re
 import tempfile
 from pathlib import Path
 
-APP_VERSION = '2.0.5'
+APP_VERSION = '2.0.6'
 CODE_ROOT = Path(__file__).resolve().parents[1]
 # Signed bundles are read-only; source installs retain their existing layout.
 ROOT = Path(os.environ.get('SHORTS_HOME', CODE_ROOT)).expanduser().resolve()
@@ -38,6 +38,7 @@ DEFAULTS = {
     'music_model': 'music_v2_5','music_request_limit':60,'music_seconds_limit':1800,
     'publish_language':'en','publish_category':'20','publish_made_for_kids':None,
     'publish_synthetic':None,'publish_paused':False,
+    'news_enabled':True,
 }
 
 def safe_path(relative: str) -> Path:

@@ -79,7 +79,7 @@ code,pre,kbd,.mono,.voice-list small,.phrase-time,.timeline-ruler span{font-fami
 .nav-item{color:var(--rail-text);font-size:13.5px;font-weight:500;border-radius:12px;padding:0 calc((var(--rail-w) - 20px - 17px)/2)}
 .sidebar .nav-item:hover:not(:disabled){background:transparent;color:#E4E7EA}
 .sidebar .nav-item[aria-current=page],.sidebar .nav-item[aria-current=page]:hover{color:#fff}
-.sidebar .donate-button:hover:not(:disabled){color:#F1F3F4}
+.sidebar .donate-button:hover:not(:disabled){color:var(--lime-ink)}
 .nav-item[aria-current=page]{color:#fff;font-weight:600}
 .nav-item[aria-current=page] svg{color:var(--lime)}
 .nav-item:focus-visible{outline-color:var(--lime);box-shadow:none}
@@ -87,10 +87,11 @@ code,pre,kbd,.mono,.voice-list small,.phrase-time,.timeline-ruler span{font-fami
 .nav-section-start::before{inset:-10px 10px auto;border-top-color:var(--rail-line)}
 .nav-item b{background:var(--lime);color:var(--lime-ink);border-radius:999px;font-weight:700;padding:0 7px;line-height:18px}
 .sidebar-bottom{padding:24px 0 14px;display:flex;flex-direction:column;gap:14px}
-.donate-button,.donate-button:hover{height:40px;margin:0;justify-content:flex-start;gap:10px;padding:0 13px;border-radius:12px;background:var(--rail-active);background-image:none;color:#E8EBED;font-size:13.5px;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 2px 0 rgba(0,0,0,.35)}
-.donate-button svg{color:var(--lime)}
-.donate-button:hover{background:#363C42}
-.donate-button:active{transform:scale(.97)}
+/* «Добавить функции»: the one loud element of the sidebar: a flat lime key, the same in both themes. */
+.donate-button,.donate-button:hover{height:42px;margin:0;justify-content:flex-start;gap:10px;padding:0 14px;border:0;border-radius:12px;background:var(--lime);color:var(--lime-ink);font-size:13.5px;font-weight:650;letter-spacing:-.005em;box-shadow:none;filter:none;text-shadow:none;transition:background-color var(--t-hover),transform var(--t-micro) var(--ease)}
+.donate-button svg{color:inherit}
+.donate-button:hover{background:#3DFF72}
+.donate-button:active{transform:translateY(1px)}
 .sidebar.rail .donate-button{width:44px;justify-content:center;padding:0;align-self:center}
 .storage-label{color:var(--rail-text);padding:0 4px;font-size:12px}
 .storage-label>svg{display:none}
@@ -346,6 +347,9 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(3px);-webkit-ba
 
 /* ---------- Overview ---------- */
 .overview-grid{gap:16px}
+/* Both columns end on one line: the last block of each takes the leftover height. */
+@media(min-width:761px){.overview-main,.overview-rail{display:flex;flex-direction:column}.import-stage{flex:1}.overview-rail>.engine-panel{flex:1;margin-bottom:0}}
+.import-stage>.film-device{margin-top:auto}.import-stage>small{margin-bottom:auto}
 .kpis{gap:12px;background:none;padding:0;border-radius:0;box-shadow:none;grid-template-columns:repeat(3,minmax(0,1fr))}
 .kpis>div{padding:16px 18px 14px;border:0!important;border-radius:var(--r-card);background:var(--surface);box-shadow:var(--sh-2)}
 .kpis span{font-size:13px;color:var(--muted);font-weight:500}
@@ -361,10 +365,6 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(3px);-webkit-ba
 .film-route span{background:var(--control)}
 .import-stage h2{font-weight:600;letter-spacing:-.02em}
 .import-stage p{color:var(--muted)}
-.pipeline-strip{padding:14px 0 4px;gap:6px}
-.pipeline-strip>div{gap:8px;padding:7px 12px;border-radius:999px;background:var(--inset);box-shadow:var(--sh-in);color:var(--muted);font-size:12.5px}
-.pipeline-strip span{font-family:var(--font-mono);color:var(--faint)}
-.pipeline-strip>svg{color:var(--control)}
 .queue-mini,.engine-panel{padding:18px}
 .queue-mini h3{font-weight:600}
 .quiet-icon{color:var(--faint)}
@@ -697,26 +697,70 @@ form.voice-take-text{flex-direction:row;align-items:center}
 :root[data-theme=light] .donate-dismiss:hover{color:rgba(22,24,27,.85);background:rgba(22,24,27,.07)}
 .donate-dismiss:focus-visible{outline-offset:0}
 @media(max-width:680px){.donate-dismiss{top:10px;right:10px;z-index:2;color:var(--faint)}}
-.donate-hero{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:20px;padding:22px;border-radius:20px;background:var(--inset);box-shadow:var(--sh-in)}
-.karma-plus{font-size:64px;line-height:.9;font-weight:800;letter-spacing:-.05em;color:var(--accent-text);font-variant-numeric:tabular-nums}
-.donate-hero h2{font-size:17px;font-weight:750;line-height:1.3;letter-spacing:.02em;text-transform:uppercase;text-wrap:balance}
-.donate-hero p{margin-top:8px;font-size:13.5px;line-height:1.6;color:var(--muted)}
 .donate-dialog .donate-label{margin:20px 2px 10px;font-size:12.5px;font-weight:550;color:var(--muted)}
 .pay-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pay-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 12px 0 13px;border:0;border-radius:14px;background:var(--surface);box-shadow:var(--sh-2);color:var(--text);text-align:left;text-decoration:none;animation:pay-in 340ms var(--ease) both;animation-delay:calc(var(--i) * 28ms);transition:box-shadow var(--t-hover),transform var(--t-hover)}
 .pay-row>span{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.25}
 .pay-row b{font-size:14px;font-weight:650}
 .pay-row small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pay-go{flex:none;color:var(--faint);transition:transform var(--t-hover),color var(--t-hover)}
 .pay-row:hover:not(:disabled){box-shadow:var(--sh-2h);transform:translateY(-1px)}
-.pay-row:hover:not(:disabled) .pay-go{color:var(--accent-text);transform:translateX(2px)}
 .pay-row:active:not(:disabled){transform:scale(.985);box-shadow:var(--sh-press)}
 .pay-row.pending{opacity:.55;cursor:default}
 .pay-soon{flex:none;font-style:normal;font-family:var(--font-mono);font-size:10.5px;color:var(--faint)}
 .donate-foot{margin:16px 2px 0;font-size:12px;line-height:1.5;color:var(--muted)}
 .coin-thanks{margin:0;font-size:13px;line-height:1.5;color:var(--text);text-align:center}
 @keyframes pay-in{from{opacity:0;transform:translateY(6px)}}
-@media(max-width:600px){.pay-list{grid-template-columns:1fr}.donate-hero{grid-template-columns:1fr;gap:10px}.karma-plus{font-size:48px}}
+/* Fundraising window: a story column (picture, goal, four planned functions) and a payment column.
+   The panel and the picture sit one padding inside the dialog, so their radius is the concentric inner one. */
+.donate-dialog.goal-dialog{--r-dlg:26px;--pad-dlg:12px;--r-in:max(calc(var(--r-dlg) - var(--pad-dlg) - 1px),calc(var(--r-dlg) / 2));width:min(968px,calc(100vw - 96px));max-height:calc(100dvh - 24px);border-radius:var(--r-dlg)}
+.goal-dialog .donate-scroll{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;padding:var(--pad-dlg);max-height:calc(100dvh - 26px)}
+.story{min-width:0}
+.story-art{position:relative;aspect-ratio:1100/440;overflow:hidden;background:#000;border-radius:var(--r-in)}
+.art-scene{display:block;width:100%;height:100%;object-fit:contain}
+.story h2{margin:12px 8px 0;font-size:23px;font-weight:750;line-height:1.22;letter-spacing:-.018em;text-wrap:balance}
+.story-lead{margin:7px 8px 0;font-size:13.5px;line-height:1.55;color:var(--muted);text-wrap:pretty}
+.goal{margin:14px 8px 0}
+.goal-sum{display:flex;align-items:baseline;gap:8px;font-size:12.5px;color:var(--muted)}
+.goal-sum b{font-weight:700;color:var(--accent-text);font-variant-numeric:tabular-nums}
+.goal-track{display:flex;gap:4px;margin-top:8px}
+.goal-track span{flex:1 1 0;height:10px;border-radius:4px;background:var(--inset);box-shadow:var(--sh-in);overflow:hidden}
+.goal-track i{display:block;height:100%;background:var(--lime)}
+.plan{list-style:none;margin:16px 0 0;padding:4px 12px;border-radius:var(--r-in);background:var(--inset);box-shadow:var(--sh-in)}
+:root[data-theme=light] .plan{background:#F1F2F4;box-shadow:inset 0 0 0 1px rgba(22,24,27,.06)}
+.plan li{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:14px;padding:10px 0}
+.plan li+li{border-top:1px solid var(--line)}
+.plan-num{display:grid;place-items:center;width:30px;font-size:28px;font-weight:300;line-height:1;font-feature-settings:"lnum","tnum";color:color-mix(in srgb,var(--muted) 80%,transparent)}
+.plan li.done .plan-num{font-weight:500;color:var(--accent-text)}
+.plan h3{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:0;font-size:15px;font-weight:700;line-height:22px;letter-spacing:-.005em}
+.plan p{margin:2px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.plan-state{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:var(--accent-text);white-space:nowrap}
+.bolts{display:inline-flex;gap:1px;color:#FFC629}
+.bolts svg{width:15px;height:15px;fill:currentColor;stroke:currentColor;stroke-width:1.5}
+:root[data-theme=light] .bolts{color:#E9A400}
+.pay{min-width:0;align-self:stretch;padding:8px 0 4px 16px;border-left:1px solid var(--line)}
+.pay-head{padding:4px 4px 12px}
+.pay-head h2{margin:0;font-size:17px;font-weight:750;line-height:1.3;letter-spacing:-.01em}
+.pay-head p{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
+.goal-dialog .pay-list{grid-template-columns:1fr;gap:6px}
+.goal-dialog .pay-row{min-height:48px;border-radius:var(--r-in);background:var(--surface);box-shadow:none}
+.goal-dialog .pay-row:hover:not(:disabled){background:var(--lime);box-shadow:none;color:var(--lime-ink);transform:none}
+.goal-dialog .pay-row:hover:not(:disabled) small{color:rgba(2,20,10,.7)}
+.goal-dialog .pay-row:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+.goal-dialog .donate-foot{margin:12px 4px 0}
+.suggest-link{display:inline-block;margin:10px 4px 0;padding:2px 0;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:500;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:3px;transition:color var(--t-hover),text-decoration-color var(--t-hover)}
+.suggest-link:hover{color:var(--accent-text);text-decoration-color:currentColor}
+.suggest-link:focus-visible{outline:2px solid var(--accent-text);outline-offset:3px;border-radius:4px}
+.goal-dialog .coin-address,.goal-dialog .coin-copy{border-radius:var(--r-in)}
+.goal-dialog .coin-warning b{white-space:nowrap}
+@media(max-width:860px){
+ .donate-dialog.goal-dialog{width:min(560px,94vw)}
+ .goal-dialog .donate-scroll{grid-template-columns:minmax(0,1fr)}
+ .goal-dialog .has-coin .story{display:none}
+ .pay{padding:14px 0 0;border-left:0;border-top:1px solid var(--line)}
+ .goal-dialog .has-coin .pay{padding:4px;border-top:0}
+}
+@media(max-width:680px){.goal-dialog .donate-dismiss{background:rgba(10,11,12,.72);color:#fff;top:18px;right:18px}}
+@media(max-height:820px) and (min-width:861px){.story-art{aspect-ratio:1100/380}.story h2{margin-top:8px;font-size:21px}.story-lead{display:none}.goal{margin-top:8px}.plan{margin-top:6px}.plan li{padding-block:8px}.goal-dialog .pay-list{gap:5px}.goal-dialog .pay-row{padding-block:6px}.goal-dialog .donate-foot{margin-top:8px}.suggest-link{margin-top:4px}}
 @media(prefers-reduced-motion:reduce){.pay-row{animation:none}}
 /* Desktop app (frameless window): the sidebar keeps its 22px corners and 10px gap; the macOS window is rounded to
    22 + 10 = 32pt to match (WindowControls.swift), so the two curves run in parallel. Change them together. */
@@ -728,3 +772,24 @@ form.voice-take-text{flex-direction:row;align-items:center}
 .session-required-card h1{margin:6px 0 0;font-size:20px;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
 .session-required-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.55;text-wrap:pretty}
 .session-required-card button{margin-top:8px}
+
+/* News: a bell in the top bar (list of news) and a pop-up window for the important ones. */
+.news-bell{position:relative}
+.bell-button{position:relative;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--muted);transition:background-color var(--t-hover),color var(--t-hover)}
+.bell-button:hover,.bell-button[aria-expanded=true]{background:var(--inset);color:var(--text)}
+.bell-dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 2px var(--ground)}
+.news-menu{width:340px;max-width:calc(100vw - 24px);max-height:min(70vh,460px);overflow-y:auto;overscroll-behavior:contain;padding:6px;right:0;left:auto}
+.news-menu article{padding:11px 12px 12px;border-radius:8px}
+.news-menu article+article{margin-top:2px;box-shadow:0 -1px 0 var(--line)}
+.news-menu article.unread{background:var(--inset)}
+.news-menu h3{font-size:13.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.news-menu p{padding:5px 0 0;font-size:13px;line-height:1.5;color:var(--muted);white-space:pre-line;overflow-wrap:anywhere}
+.news-menu p.news-empty{padding:14px 12px;text-align:center;white-space:normal}
+.news-link{display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-size:13px;font-weight:550;color:var(--text);text-decoration:underline;text-underline-offset:3px;border-radius:6px}
+.news-dialog{width:min(460px,94vw)}
+.news-dialog h2{overflow-wrap:anywhere}
+.news-dialog .modal-body:focus{outline:none;box-shadow:none}
+.news-text{font-size:14px;line-height:1.6;color:var(--muted);white-space:pre-line;overflow-wrap:anywhere}
+.news-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:20px}
+.news-dialog .news-actions .button{border-radius:12px}
+@media(max-width:480px){.news-menu{position:fixed;top:60px;right:12px;left:12px;width:auto;max-width:none}}

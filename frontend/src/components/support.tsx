@@ -1,5 +1,5 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
-import {Bug,Check,ChevronDown,Copy,LifeBuoy,Lightbulb,Loader2,MessageCircleQuestion,Send} from 'lucide-react';
+import {Bug,Check,ChevronDown,Copy,Lightbulb,Loader2,MessageCircleQuestion,MessagesSquare,Send} from 'lucide-react';
 import {tr,useLang} from '../i18n';
 import {api,post} from '../lib';
 import {Button} from './ui/button';
@@ -42,7 +42,7 @@ export function SupportMenu(){
  };
  return <div className="support-menu" ref={box}>
   <button ref={pill} type="button" className="support-pill" onClick={()=>setOpen(!open)} aria-expanded={open} aria-haspopup="menu" aria-label={tr("Поддержка")} title={tr("Поддержка")}>
-   <LifeBuoy size={15} aria-hidden="true"/><span>{tr("Поддержка")}</span><ChevronDown size={13} className={open?'lang-chevron open':'lang-chevron'} aria-hidden="true"/>
+   <MessagesSquare size={15} aria-hidden="true"/><span>{tr("Поддержка")}</span><ChevronDown size={13} className={open?'lang-chevron open':'lang-chevron'} aria-hidden="true"/>
   </button>
   {open&&<div ref={menu} className="server-menu support-dropdown" role="menu" aria-label={tr("Поддержка")} onKeyDown={keys}>
    {ITEMS().map(({kind,label,hint,Icon})=><button key={kind} type="button" role="menuitem" onClick={()=>{setOpen(false);setDialog(kind)}}>

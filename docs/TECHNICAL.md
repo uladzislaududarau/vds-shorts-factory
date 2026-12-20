@@ -92,3 +92,16 @@ npm --prefix frontend run build
 The E2E scripts require a running server and create explicitly authored test material with synthetic macOS speech. They exercise real local transcription, analysis, rendering and export. These are test fixtures, not user videos. Reports such as `docs/e2e-result.json` are generated locally and may not be committed.
 
 Further reading: [architecture](ARCHITECTURE.md), [providers](AI_PROVIDERS.md), [user guide](USER_GUIDE.md), [troubleshooting](TROUBLESHOOTING.md), and [YouTube publishing](YOUTUBE_PUBLISHING.md).
+
+## News from the author
+
+`GET /api/news` downloads `announcements.json` from the `news` branch of the public repository (`backend/news.py`,
+`FACTORY_NEWS_URL` overrides) at most once every 9 minutes; open pages ask every 10. The request carries no user or
+project data. Entries are validated by `backend/news_format.py`: plain text only, https links to an allow-list of
+sites, at most 20 entries and 64 KB. Every news is listed in the bell in the top bar; one with `style: popup` also opens as a window until it is closed. Read news are remembered in the `news_seen` table and stay in the list; the check is turned off in
+Settings → About.
+
+Publishing: `python3 scripts/news.py add --title "…" --text "…" [--title-en … --text-en …] [--popup] [--link URL]`,
+then `list` / `remove ID`. It asks before sending and uses the GitHub CLI. Only version 2.0.6 and newer shows news.
+There are no accounts or statistics: news go to everyone (optionally narrowed by platform or version), and nobody
+can see who received them.

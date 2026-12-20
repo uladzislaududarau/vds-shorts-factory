@@ -684,6 +684,7 @@ def save_settings(payload: SettingsUpdate):
     from .publishing import validate_profile
     validate_profile(values)
     if values['provider'] not in ('local','gemini','openai'): raise ValueError('Provider is not implemented')
+    if not isinstance(values['news_enabled'],bool): raise ValueError('news_enabled must be boolean')
     if not isinstance(values['cloud_enabled'],bool): raise ValueError('cloud_enabled must be boolean')
     EditPlan(segments=[{'start':0,'end':1}],aspect=values['aspect'],fps=values['fps'],crop_mode=values['crop_mode'],encoder=values['encoder'],quality=values['render_quality'])
     SubtitleStyle(preset=values['subtitle_preset'])
@@ -803,6 +804,8 @@ from .motion import router as motion_router
 app.include_router(motion_router)
 from .feedback import router as feedback_router
 app.include_router(feedback_router)
+from .news import router as news_router
+app.include_router(news_router)
 
 dist=CODE_ROOT/'frontend/dist'
 if dist.exists():

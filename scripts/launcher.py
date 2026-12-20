@@ -70,7 +70,7 @@ def record_service(info):
 def healthy():
     try:
         with urllib.request.urlopen(URL+'/api/health',timeout=2) as r:
-            return json.load(r).get('version')=='2.0.5'
+            return json.load(r).get('version')=='2.0.6'
     except Exception: return False
 
 def stop_legacy():

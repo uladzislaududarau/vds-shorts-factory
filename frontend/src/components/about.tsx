@@ -8,7 +8,7 @@ type Doctor={app_version?:string;system?:string;limits?:string[];[key:string]:un
 
 // Settings → «О программе»: what the app is, its version and author, then the diagnostics that used to have
 // their own tab. Links open in the browser (the desktop app hands http(s) links to macOS).
-export function AboutSettings({doctor}:{doctor:Doctor}){
+export function AboutSettings({doctor,news,onNews}:{doctor:Doctor;news:boolean;onNews:(value:boolean)=>void}){
  const rows=doctor?Object.entries(doctor).filter(([,v])=>typeof v==='string'||typeof v==='number'||typeof v==='boolean'):[];
  const links=[[SITE,tr("Сайт программы")],[REPO,tr("Исходный код на GitHub")],[REPO+'/blob/main/THIRD_PARTY_NOTICES.md',tr("Лицензии сторонних компонентов")]];
  return <>
@@ -29,6 +29,10 @@ export function AboutSettings({doctor}:{doctor:Doctor}){
     </ul>
     <p className="about-copy">© 2026 Uladzislau Dudarau</p>
    </div>
+  </div>
+  <div className="settings-row">
+   <div><h2>{tr("Новости от автора")}</h2><p>{tr("Приложение читает открытый список новостей на GitHub. О вас и ваших проектах ничего не отправляется.")}</p></div>
+   <div className="panel settings-form"><label className="toggle-row"><div><span>{tr("Сообщать о новых функциях")}</span></div><input type="checkbox" role="switch" checked={news} onChange={e=>onNews(e.target.checked)}/></label></div>
   </div>
   <div className="settings-row">
    <div><h2>{tr("Диагностика")}</h2><p>{tr("Один процесс Whisper, один облачный анализ и один FFmpeg одновременно. Число ограничено для памяти и температуры.")}</p><p>{tr("Реальный Gemini без подключённого ключа не проверен.")}</p></div>
