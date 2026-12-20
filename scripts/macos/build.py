@@ -272,7 +272,7 @@ def main():
     parser.add_argument('--check-headless', action='store_true', help='Check bundled inference and real media workflow before uploading')
     parser.add_argument('--check-native', action='store_true', help='Include the native startup screen and WebKit in bundle checks')
     parser.add_argument('--image-format', choices=('UDZO','ULMO'), default='ULMO')
-    parser.add_argument('--version', default='2.0.6')
+    parser.add_argument('--version', default='2.0.7')
     args = parser.parse_args()
     if sys.platform != 'darwin' or os.uname().machine != 'arm64':
         parser.error('This builder currently targets Apple Silicon on macOS.')
@@ -319,6 +319,8 @@ print(json.dumps(actual))
         for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
             shutil.copy2(ROOT/name, resources/name)
         # Preserve license texts alongside bundled frontend code, including fonts.
+        (resources/'licenses/frontend').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT/'docs/FRONTEND_LICENSES.md', resources/'licenses/frontend')
         modules = ROOT/'frontend/node_modules'
         for directory, folders, files in os.walk(modules):
             folders[:] = [name for name in folders if name not in ('.bin', '.cache', '.vite')]

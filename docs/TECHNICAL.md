@@ -105,3 +105,11 @@ Publishing: `python3 scripts/news.py add --title "…" --text "…" [--title-en 
 then `list` / `remove ID`. It asks before sending and uses the GitHub CLI. Only version 2.0.6 and newer shows news.
 There are no accounts or statistics: news go to everyone (optionally narrowed by platform or version), and nobody
 can see who received them.
+
+## Local acceptance and YouTube import (2.0.7)
+
+The session-protected GET /api/legal returns the revision and the first local acceptance time (Unix seconds, null until accepted). Only an explicit POST with the current revision and boolean accepted=true starts the workspace and queue. Health, session bootstrap and service controls remain available. Other protected calls return 428 until acceptance. Do not auto-accept on a real profile.
+
+All 12 languages in `frontend/src/legal/` are bundled offline. The language selector loads the current dictionary and legal texts together. Change the revision together in `backend/main.py` and `frontend/src/components/legal.tsx` when renewed acceptance is needed. Routine app upgrades preserve the record in SQLite. An isolated SHORTS_HOME is suitable for fresh-install testing.
+
+Both YouTube import routes require boolean `rights_confirmed: true` for the submitted URL and a non-empty rights basis. Old queued jobs keep their original payloads. Local file import is unchanged.

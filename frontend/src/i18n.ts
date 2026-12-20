@@ -38,6 +38,15 @@ let current:Lang=detect();
 let dict:Record<string,string>|null=null;
 const listeners=new Set<()=>void>();
 
+const docs=import.meta.glob<string>('./legal/*/*.md',{query:'?raw',import:'default'});
+async function loadDocuments(lang:Lang){
+ const read=(name:string)=>docs[`./legal/${lang}/${name}.md`]();
+ const [terms,privacy,limits]=await Promise.all([read('terms'),read('privacy'),read('limits')]);
+ return {terms,privacy,limits};
+}
+let legalDocuments:Awaited<ReturnType<typeof loadDocuments>>;
+export const getLegalDocuments=()=>legalDocuments;
+
 async function load(lang:Lang){
  if(lang==='ru')return null;
  if(!loaded.has(lang))loaded.set(lang,await LOADERS[`./locales/${lang}.json`]());
@@ -45,7 +54,8 @@ async function load(lang:Lang){
 }
 // Called once before the first render.
 export async function initLang(){
- try{dict=await load(current)}catch{current='ru';dict=null}
+ try{[dict,legalDocuments]=await Promise.all([load(current),loadDocuments(current)])}
+ catch{current='ru';dict=null;legalDocuments=await loadDocuments('ru')}
  document.documentElement.lang=current;
 }
 
@@ -53,7 +63,8 @@ export const getLang=()=>current;
 // Switches in place: every component using useLang() re-renders with the new texts, no page reload.
 export async function setLang(lang:Lang){
  if(lang===current)return;
- const next=await load(lang);
+ const [next,documents]=await Promise.all([load(lang),loadDocuments(lang)]);
+ legalDocuments=documents;
  current=lang;dict=next;
  try{localStorage.setItem(STORAGE,lang)}catch{}
  document.documentElement.lang=lang;

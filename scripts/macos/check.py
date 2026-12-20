@@ -47,7 +47,7 @@ def main():
         ui=json.loads((home/'.run/webview-smoke.json').read_text())
         assert ui['title']=='VDS Shorts Factory' and not ui['overflow']
         assert ui['startupOverlayVisible'] is False
-        assert len(ui['text'])>500 and '127.0.0.1' not in ui['title']
+        assert 'VDS Shorts Factory' in ui['text'] and 'MIT' in ui['text'] and '127.0.0.1' not in ui['title']
         ui['splash']=splash
         print('PASS: centered logo splash, reduced-motion support, populated WebKit interface, splash dismissed',flush=True)
     python=resources/'runtime/bin/python3.11'
@@ -92,6 +92,9 @@ print('PASS: bundled Python, OpenCV, MLX Metal, Numba JIT, yt-dlp')
                 if request('/api/health')['desktop']: break
             except OSError: time.sleep(.25)
         else: raise RuntimeError('Bundled API startup timed out')
+        # Isolated packaging fixture only. Never accept terms for an installed user profile.
+        legal=request('/api/legal')
+        assert request('/api/legal',{'accepted':True,'revision':legal['revision']})['accepted_at']
         video=report/'authored-fixture.mp4'
         subprocess.run([str(resources/'tools/ffmpeg'),'-hide_banner','-loglevel','error','-y',
             '-f','lavfi','-i','color=c=0x202020:size=640x360:rate=30','-f','lavfi','-i',

@@ -141,7 +141,12 @@ class AnalyzeOptions(StrictModel):
             raise ValueError('Maximum duration must be at least minimum duration')
         return self
 
+class LegalAcceptance(StrictModel):
+    revision: str
+    accepted: bool = Field(strict=True)
+
 class URLImport(StrictModel):
+    rights_confirmed: bool = Field(strict=True)
     url: str
     rights_status: Literal['owned', 'licensed', 'permission']
     license: str = Field(min_length=1, max_length=500)
@@ -149,6 +154,8 @@ class URLImport(StrictModel):
     use_account: bool = False
 
 class YouTubeDownload(StrictModel):
+    # Older saved jobs lack this field. New submissions require an explicit True at the endpoint.
+    rights_confirmed: bool = Field(default=False, strict=True)
     url: str
     rights_status: Literal['owned','licensed','permission']
     license: str = Field(min_length=1,max_length=500)

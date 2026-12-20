@@ -102,7 +102,14 @@ function BoltIcon(){
 }
 
 export function DonateButton({onClick}:{onClick:()=>void}){
- return <button type="button" className="donate-button" onClick={onClick} aria-label={tr("Добавить функции")} title={tr("Новые функции появляются на пожертвования")}><BoltIcon/><span>{tr("Добавить функции")}</span></button>;
+ return <button type="button" className="donate-button" onClick={onClick} aria-label={tr("Добавить функции")} title={tr("Новые функции появляются на пожертвования")}>
+  <i className="donate-flow" aria-hidden="true"/>
+  <BoltIcon/><span>{tr("Добавить функции")}</span>
+  <svg className="donate-spark" width="31" height="27" viewBox="0 0 31 27" aria-hidden="true">
+   <path d="M17 3Q18.5 12.5 28 14Q18.5 15.5 17 25Q15.5 15.5 6 14Q15.5 12.5 17 3Z" fill="#ecffba" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/>
+   <path d="M5 0Q5.5 4.5 10 5Q5.5 5.5 5 10Q4.5 5.5 0 5Q4.5 4.5 5 0Z" fill="var(--lime)"/>
+  </svg>
+ </button>;
 }
 
 const networksOf=(c:Coin)=>c.networks.length>1?c.networks.map(n=>n.label.match(/\(([^)]+)\)/)?.[1]??n.label).join(' · '):c.networks[0].label.replace(/ \(.*\)/,'');

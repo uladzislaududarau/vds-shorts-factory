@@ -1,0 +1,41 @@
+.legal-screen{min-height:100dvh;background:var(--ground)}
+dialog.legal-first{width:min(544px,94vw);max-height:calc(100dvh - 26px)}
+dialog.legal-reader{width:min(700px,94vw);max-height:90dvh}
+.legal-first>.modal-title,.legal-reader>.modal-title{position:sticky;top:0;z-index:2;display:flex;gap:12px;align-items:center}
+.legal-first>.modal-title h2{flex:1}
+.legal-first>.modal-title img{border-radius:8px}
+.legal-first>.modal-body>p,.legal-reader article p{margin:0 0 14px;font-size:14px;line-height:1.55;color:var(--text);overflow-wrap:anywhere}
+.legal-reader article h3{margin:20px 0 8px;font-size:16px}
+.legal-reader article small,.legal-about small{display:block;color:var(--muted);margin:0 0 12px}
+.legal-reader article a,.youtube-rights a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.legal-docs{display:grid;margin:18px 0;border-bottom:1px solid var(--line)}
+.legal-docs button,.legal-about button{display:flex;align-items:center;text-align:left;background:none;color:var(--text);border:0;font:inherit;font-weight:500;min-height:32px;padding:4px 0}
+.legal-docs button{justify-content:space-between;min-height:44px;font-size:14px;border-top:1px solid var(--line)}
+.legal-docs button:hover,.legal-about button{text-decoration:underline;text-underline-offset:4px}
+.legal-about{display:flex;flex-wrap:wrap;column-gap:18px;font-size:13.5px}
+.legal-about small{width:100%;margin:8px 0 0}
+.legal-first>.modal-body>.legal-note,.youtube-rights p{color:color-mix(in srgb,var(--text) 20%,var(--muted));font-size:13px;line-height:1.5}
+.legal-first .modal-body>.check-row,.youtube-rights .check-row{align-items:flex-start;color:var(--text);font-size:14px;line-height:1.48;gap:12px;cursor:pointer;margin:12px 0 0}
+.legal-first .modal-body>.check-row input,.youtube-rights .check-row input{margin-top:2px;flex:none}
+.legal-first .modal-body>.modal-actions{margin-top:18px;padding-top:18px}
+.legal-first button:focus-visible,.legal-reader button:focus-visible,.legal-about button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media(max-width:520px){.legal-first>.modal-title{padding:14px 16px}.legal-first .modal-actions{flex-wrap:wrap}.legal-first .modal-actions button,.legal-about button{min-height:44px}.legal-first>.modal-title h2{font-size:16px}}
+/* Fit long translations without shrinking controls. The Mac window also has three title-bar buttons. */
+.legal-first>.modal-title h2,.legal-reader>.modal-title h2{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.28}
+#legal-first-title:focus{outline:none}
+.legal-first .legal-language{flex:none;width:auto;max-width:126px;min-height:36px;font-size:14px;padding:4px 8px;border-radius:var(--r-ctl);background:var(--inset);color:var(--text);border:1px solid var(--control)}
+.legal-docs button{gap:10px;overflow-wrap:anywhere}
+.legal-docs svg,.legal-reader .close-button{flex:none}
+.legal-first .modal-actions,dialog:has(.youtube-rights) .modal-actions{flex-wrap:wrap}
+.legal-first .button,.legal-reader .button,dialog:has(.youtube-rights) .button{white-space:normal;height:auto;line-height:1.4;overflow-wrap:anywhere}
+.legal-reader .modal-title{justify-content:space-between}
+.legal-about button,.youtube-rights{overflow-wrap:anywhere}
+@media(max-width:540px){
+ .legal-first .modal-actions .button,dialog:has(.youtube-rights) .modal-actions .button{width:100%;min-height:44px}
+ .legal-first>.modal-title{flex-wrap:wrap;gap:8px}
+ .legal-first>.modal-title h2{flex-basis:100px}
+ .legal-first .legal-language{min-height:42px}
+ .legal-first .window-controls{margin-left:auto}
+ dialog:has(.youtube-rights) .form-grid{grid-template-columns:minmax(0,1fr)}
+ dialog:has(.youtube-rights) .button-row{flex-wrap:wrap}
+}

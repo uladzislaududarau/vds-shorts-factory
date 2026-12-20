@@ -70,7 +70,7 @@ def test_disconnect_wins_over_inflight_browser_connection(session_dir,monkeypatc
 
 def test_download_queue_is_persistent_deduplicated_and_cookie_free(client,session_dir):
     auth.save_cookies(cookies(YT),'test')
-    payload={'url':'https://youtu.be/abcdef12345','rights_status':'permission','license':'Test permission','use_account':True,'analyze_after':True}
+    payload={'rights_confirmed':True,'url':'https://youtu.be/abcdef12345','rights_status':'permission','license':'Test permission','use_account':True,'analyze_after':True}
     first=client.post('/api/import/youtube',json=payload)
     assert first.status_code==200
     jid=first.json()['job_id']
@@ -87,7 +87,7 @@ def test_download_queue_is_persistent_deduplicated_and_cookie_free(client,sessio
     assert client.post(f'/api/jobs/{jid}/retry').json()['status']=='Queued'
 
 def test_authenticated_download_needs_session_but_public_mode_works(client,session_dir):
-    payload={'url':'https://youtu.be/abcdef12345','rights_status':'owned','license':'Test fixture'}
+    payload={'rights_confirmed':True,'url':'https://youtu.be/abcdef12345','rights_status':'owned','license':'Test fixture'}
     assert client.post('/api/import/youtube',json=payload).status_code==400
     assert client.post('/api/import/youtube',json={**payload,'use_account':False}).status_code==200
 
@@ -101,7 +101,7 @@ def test_existing_local_source_does_not_require_reconnecting_account(client,sour
     monkeypatch.setattr(module,'safe_path',lambda p:media)
     url='https://www.youtube.com/watch?v=abcdef12345'
     db.execute('UPDATE sources SET url=?,path=? WHERE id=?',(url,'sources/fixture.mp4',source['id']))
-    response=client.post('/api/import/youtube',json={'url':url,'rights_status':'owned','license':'Original fixture','use_account':True})
+    response=client.post('/api/import/youtube',json={'rights_confirmed':True,'url':url,'rights_status':'owned','license':'Original fixture','use_account':True})
     assert response.status_code==200 and response.json()['already_downloaded']
     assert db.one("SELECT COUNT(*) n FROM jobs WHERE kind='download'")['n']==0
 

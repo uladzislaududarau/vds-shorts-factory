@@ -1,4 +1,5 @@
 import {tr} from '../i18n';
+import {LegalLinks} from './legal';
 import {ArrowUpRight} from 'lucide-react';
 
 const SITE='https://shorts-factory.xyz';
@@ -27,11 +28,12 @@ export function AboutSettings({doctor,news,onNews}:{doctor:Doctor;news:boolean;o
     <ul className="about-links">
      {links.map(([href,label])=><li key={href}><a href={href} target="_blank" rel="noopener noreferrer">{label}<ArrowUpRight size={14} aria-hidden="true"/></a></li>)}
     </ul>
+    <LegalLinks/>
     <p className="about-copy">© 2026 Uladzislau Dudarau</p>
    </div>
   </div>
   <div className="settings-row">
-   <div><h2>{tr("Новости от автора")}</h2><p>{tr("Приложение читает открытый список новостей на GitHub. О вас и ваших проектах ничего не отправляется.")}</p></div>
+   <div><h2>{tr("Новости от автора")}</h2><p>{tr("При открытии и каждые 10 минут приложение проверяет новости на GitHub. GitHub видит IP-адрес и название приложения. Проекты, ключи и отметки о прочтении не передаются.")}</p></div>
    <div className="panel settings-form"><label className="toggle-row"><div><span>{tr("Сообщать о новых функциях")}</span></div><input type="checkbox" role="switch" checked={news} onChange={e=>onNews(e.target.checked)}/></label></div>
   </div>
   <div className="settings-row">

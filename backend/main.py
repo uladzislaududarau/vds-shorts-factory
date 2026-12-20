@@ -21,17 +21,25 @@ from fastapi.staticfiles import StaticFiles
 from . import db
 from .config import APP_VERSION, ROOT, CODE_ROOT, SERVER_PORT, DATA, DEFAULTS, SECRET_PATH, safe_path, secret, redact, write_secret
 from .media import probe, thumbnail, check_space, check_job,run, run_youtube, capabilities, validate_youtube
-from .schemas import AnalyzeOptions, EditPlan, Batch, BatchRender,ApprovalBatch,ExportBatch,SettingsUpdate, URLImport, YouTubeDownload, YouTubeConsent,VoicePreview,VoiceTest,AuthorPilot,PublishBatch
+from .schemas import AnalyzeOptions, EditPlan, Batch, BatchRender,ApprovalBatch,ExportBatch,SettingsUpdate, URLImport, YouTubeDownload, LegalAcceptance, YouTubeConsent,VoicePreview,VoiceTest,AuthorPilot,PublishBatch
 from . import youtube_auth, publishing_auth, session
 from workers.queue import Farm, enqueue, default_plan
 
 farm = Farm()
+# Independent of the binary version. Bump alongside the bundled texts in legal.tsx.
+LEGAL_REVISION = '1.0'
+
+def acceptance():
+    return db.one('SELECT revision, accepted_at FROM legal_acceptances WHERE revision=?', (LEGAL_REVISION,))
+
 EXTENSIONS = {'.mp4','.mov','.mkv','.webm'}
 
 @asynccontextmanager
 async def lifespan(app):
     db.init()
-    farm.start()
+    app.state.accepted = bool(acceptance())
+    if app.state.accepted:
+        farm.start()
     yield
     farm.stop()
     from .voxcpm_engine import shutdown
@@ -62,6 +70,10 @@ async def local_security(request: Request, call_next):
         if age is None:
             return JSONResponse({'detail':session.REQUIRED,'code':'session_required'},status_code=401)
         renew = bool(cookie) and age > session.REFRESH_AFTER
+    if (request.url.path.startswith('/api/') and not app.state.accepted
+            and request.url.path not in {'/api/legal', '/api/health', '/api/session/start', '/api/session/proof',
+                                         '/api/system/stop', '/api/system/restart'}):
+        return JSONResponse({'detail':'Для работы примите условия использования.', 'code':'terms_required'},status_code=428)
     response = await call_next(request)
     if renew:
         session.set_cookie(response)
@@ -148,6 +160,23 @@ def session_proof(nonce:str):
     """Lets the Mac app check that this server holds the key it was started with, before loading the interface."""
     if not 16 <= len(nonce) <= 128 or not nonce.isalnum(): raise HTTPException(422,'Bad nonce')
     return {'proof':session.proof(nonce)}
+
+@app.get('/api/legal')
+def legal_status():
+    return acceptance() or {'revision':LEGAL_REVISION, 'accepted_at':None}
+
+@app.post('/api/legal')
+def accept_terms(payload: LegalAcceptance):
+    if not payload.accepted or payload.revision != LEGAL_REVISION:
+        raise HTTPException(409, 'Обновите окно и ознакомьтесь с текущей редакцией условий.')
+    # Two local windows may confirm at the same time. Preserve the first timestamp and start one queue.
+    with db.WRITE_LOCK:
+        db.execute('INSERT OR IGNORE INTO legal_acceptances VALUES (?,?,?)',
+                   (LEGAL_REVISION, time.time(), APP_VERSION))
+        if not app.state.accepted:
+            farm.start()
+            app.state.accepted = True
+        return legal_status()
 
 @app.get('/api/health')
 def health():
@@ -310,6 +339,9 @@ def import_folder(payload: dict):
 
 @app.post('/api/import/url')
 def import_url(payload: URLImport):
+    validate_rights(payload.rights_status,payload.license)
+    if not payload.rights_confirmed:
+        raise HTTPException(422, 'Подтвердите права на выбранное видео.')
     with youtube_auth.cookie_snapshot(payload.use_account) as cookies:
         return import_url_with_session(payload,cookies)
 
@@ -382,6 +414,8 @@ def youtube_disconnect():
 
 @app.post('/api/import/youtube')
 def youtube_download(payload:YouTubeDownload):
+    if not payload.rights_confirmed:
+        raise HTTPException(422, 'Подтвердите права на выбранное видео.')
     validate_rights(payload.rights_status,payload.license)
     from .youtube import enqueue_download
     return enqueue_download(payload)

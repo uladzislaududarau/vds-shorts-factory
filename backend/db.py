@@ -52,6 +52,8 @@ def init():
             created_at REAL NOT NULL, updated_at REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS render_tasks(job_id TEXT PRIMARY KEY REFERENCES jobs(id), plan TEXT NOT NULL, qc TEXT);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS legal_acceptances(
+            revision TEXT PRIMARY KEY, accepted_at REAL NOT NULL, app_version TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS news_seen(id TEXT PRIMARY KEY, seen_at REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS usage(id TEXT PRIMARY KEY, model TEXT NOT NULL, input_tokens INTEGER NOT NULL,
             output_tokens INTEGER NOT NULL, estimated_cost REAL, created_at REAL NOT NULL);

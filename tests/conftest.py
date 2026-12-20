@@ -24,6 +24,8 @@ def client(isolated_db,monkeypatch):
     monkeypatch.setattr(farm,'stop',lambda:None)
     from backend import session
     with TestClient(app,headers=session.headers()) as client:
+        revision = client.get('/api/legal').json()['revision']
+        assert client.post('/api/legal',json={'revision':revision,'accepted':True}).status_code==200
         yield client
 
 @pytest.fixture

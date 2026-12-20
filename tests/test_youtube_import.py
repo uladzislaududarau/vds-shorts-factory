@@ -6,7 +6,7 @@ import pytest
 from backend import db, media
 
 
-PAYLOAD={'url':'https://www.youtube.com/watch?v=abcdef12345',
+PAYLOAD={'rights_confirmed':True,'url':'https://www.youtube.com/watch?v=abcdef12345',
          'rights_status':'owned','license':'Original test fixture'}
 
 

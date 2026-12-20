@@ -7,8 +7,8 @@ The VDS Shorts Factory source code is MIT-licensed (see [LICENSE](LICENSE)). The
 | Component | License |
 |---|---|
 | React, React DOM, scheduler | MIT |
-| lucide-react (icons) | ISC |
-| @radix-ui/react-slot | MIT |
+| lucide-react (icons) | ISC and MIT (Feather) |
+| @radix-ui/react-slot, @radix-ui/react-compose-refs | MIT |
 | class-variance-authority | Apache-2.0 |
 | clsx, tailwind-merge, Tailwind CSS | MIT |
 | qrcode-generator (Kazuhiko Arase) | MIT. «QR Code» is a registered trademark of DENSO WAVE INCORPORATED |
@@ -17,7 +17,7 @@ The VDS Shorts Factory source code is MIT-licensed (see [LICENSE](LICENSE)). The
 | opentype.js (glyph outlines for Motion 3D) | MIT |
 | Motion 3D fonts via @fontsource: Unbounded, Russo One, Oswald, Golos Text, Manrope, Montserrat, Playfair Display | SIL Open Font License 1.1 |
 
-The full license texts are included in each package's distribution on npm.
+See [frontend license texts](docs/FRONTEND_LICENSES.md) for bundled libraries and fonts. The macOS package includes these texts in `licenses/frontend/`.
 
 Motion 3D sound effects are synthesised by `backend/motion.py` (no samples). Its motion design was informed by the MIT-licensed projects [rudywizz-motion](https://github.com/Rudywizz/rudywizz-motion), [codrops-kinetic-typo](https://github.com/marioecg/codrops-kinetic-typo), [three-text](https://github.com/countertype/three-text), [captioncat](https://github.com/ItisShikhar/captioncat) and [kinetic-typography-skills](https://github.com/iart-ai/kinetic-typography-skills); no code from repositories without a license was used.
 
